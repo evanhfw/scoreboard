@@ -1,0 +1,29 @@
+# Add to the host Caddyfile. One edge proxy: Caddy owns TLS and routing.
+# Adjust the hostname, ports, and the tailnet guard as needed.
+pitchpulse.ehw.my.id {
+	tls {
+		dns cloudflare {env.CF_DNS_API_TOKEN}
+	}
+
+	# Tailnet-only. Delete these two lines for a public site.
+	@offsite not remote_ip 100.64.0.0/10
+	respond @offsite 404
+
+	handle /api/v1/stream/* {
+		reverse_proxy 127.0.0.1:18080 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:18080
+	}
+
+	handle /healthz {
+		reverse_proxy 127.0.0.1:18080
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:13000
+	}
+}

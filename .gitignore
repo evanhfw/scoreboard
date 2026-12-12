@@ -23,3 +23,8 @@ dist/
 
 # go
 services/api/api
+
+# playwright
+test-results/
+playwright-report/
+blob-report/

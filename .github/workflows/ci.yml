@@ -1,0 +1,154 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: go vet + test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build ./...
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  web:
+    name: pnpm typecheck + build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+
+  compose:
+    name: compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: dev compose
+        run: cp .env.example .env && docker compose config >/dev/null
+      - name: tailnet compose
+        run: cp deploy/.env.example deploy/.env && docker compose -f deploy/docker-compose.yml config >/dev/null
+      - name: vps compose
+        run: docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml config >/dev/null
+
+  integration:
+    name: postgres integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: pitchpulse_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - name: load schema
+        run: |
+          docker run --rm --network host \
+            -e PGPASSWORD=test \
+            -v "$PWD/../../db/schema.sql:/schema.sql:ro" \
+            postgres:16-alpine \
+            psql -h 127.0.0.1 -U test -d pitchpulse_test -f /schema.sql
+      - run: go test -tags=integration ./...
+        env:
+          TEST_DATABASE_URL: postgres://test:test@127.0.0.1:5432/pitchpulse_test?sslmode=disable
+          TEST_REDIS_ADDR: 127.0.0.1:6379
+
+  e2e:
+    name: playwright smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: start stack
+        run: |
+          cp .env.example .env
+          sed -i 's/^COOKIE_SECURE=.*/COOKIE_SECURE=false/' .env
+          sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
+          docker compose up -d --build
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:13000/healthz >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "stack did not become healthy" >&2
+          docker compose ps
+          docker compose logs --tail=80 api web
+          exit 1
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: install + browsers
+        working-directory: apps/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: run spec
+        working-directory: apps/web
+        run: pnpm test:e2e
+        env:
+          E2E_BASE_URL: http://localhost:13000
+      - name: logs on failure
+        if: failure()
+        run: docker compose logs --tail=120 api web

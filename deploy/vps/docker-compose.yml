@@ -1,0 +1,11 @@
+# VPS override: publish API + web on loopback for the host Caddy.
+# Run from the repo root:
+#   docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml up -d
+services:
+  api:
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  web:
+    ports: !override
+      - "127.0.0.1:13000:3000"

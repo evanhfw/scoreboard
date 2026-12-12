@@ -7,11 +7,10 @@ import Lenis from "lenis";
 
 /** Owns Lenis inertia, GSAP ScrollTrigger chapter sync and scroll-progress.
  *  Loaded with ssr:false from story-experience so it never runs on the server. */
-export default function MotionLayer({ onChapterChange }: { onChapterChange: (index: number) => void }) {
+export default function MotionLayer({ onChapterChange, reduced }: { onChapterChange: (index: number) => void; reduced: boolean }) {
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const progress = document.querySelector<HTMLElement>("[data-scroll-progress]");
 
     const updateProgress = () => {
@@ -94,7 +93,7 @@ export default function MotionLayer({ onChapterChange }: { onChapterChange: (ind
         lenis.destroy();
       }
     };
-  }, [onChapterChange]);
+  }, [onChapterChange, reduced]);
 
   return null;
 }

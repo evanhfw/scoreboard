@@ -5,9 +5,9 @@ import { Sparkles } from "lucide-react";
 import { cn } from "cn";
 
 const tabs = [
-  { id: "momentum", label: "Momentum & Live" },
-  { id: "ai", label: "AI Copilot ⌘K" },
-  { id: "wa", label: "WA Smart Alerts" },
+  { id: "momentum", label: "Alur laga" },
+  { id: "ai", label: "Tanya AI" },
+  { id: "wa", label: "WhatsApp" },
 ] as const;
 
 type TabId = (typeof tabs)[number]["id"];
@@ -20,12 +20,12 @@ export function PreviewSection() {
     <section id="preview" className="border-t border-line/70 py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-10 max-w-2xl text-center" data-reveal>
-          <span className="text-xs font-semibold tracking-widest text-live uppercase">Interactive Preview</span>
+          <span className="text-xs font-semibold tracking-widest text-live uppercase">Demo</span>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-4xl">
-            Dirancang Seperti Aplikasi Native, Siap di Semua Layar
+            Seperti apa rasanya pakai PitchPulse?
           </h2>
           <p className="mt-3 text-sm text-muted-foreground">
-            Klik tab di bawah untuk mencoba cuplikan antarmuka PitchPulse langsung dari landing page.
+            Lihat grafiknya, baca jawaban AI, atau intip contoh pesan yang masuk ke WhatsApp kamu.
           </p>
         </div>
 
@@ -63,7 +63,7 @@ export function PreviewSection() {
               <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
                 <div className="space-y-3 lg:col-span-5">
                   <div className="inline-flex items-center gap-1.5 text-xs font-bold text-live tabular-nums">
-                    <span className="live-dot size-2 rounded-full bg-live" /> LIVE 67&apos; • Jakarta International
+                    <span className="live-dot size-2 rounded-full bg-live" /> Live 67&apos; • Jakarta International
                     Stadium
                   </div>
                   <div className="flex items-center justify-between rounded-2xl border border-line bg-background/70 p-4">
@@ -71,14 +71,14 @@ export function PreviewSection() {
                     <div className="text-2xl font-black text-live tabular-nums">2 - 1</div>
                     <div className="text-sm font-bold">Bali United</div>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>📺 Indosiar • Vidio</span>
-                    <span className="font-semibold text-live">57% vs 43% Possession</span>
+                    <span className="font-semibold text-live">Penguasaan bola 57% vs 43%</span>
                   </div>
                 </div>
                 <div className="rounded-2xl border border-line bg-background/70 p-4 lg:col-span-7">
                   <div className="mb-3 flex justify-between text-[11px] text-muted-foreground">
-                    <span className="font-semibold text-foreground">Match Momentum (Event-Based)</span>
+                    <span className="font-semibold text-foreground">Momentum pertandingan</span>
                     <span>Hijau: PSJ • Biru: BAL</span>
                   </div>
                   <div className="flex h-32 items-center gap-1.5 px-1">
@@ -112,25 +112,24 @@ export function PreviewSection() {
               <div className="mx-auto max-w-2xl space-y-3">
                 <div className="flex items-center gap-2.5 rounded-2xl border border-ai/40 bg-background px-4 py-3 text-xs text-foreground/90">
                   <Sparkles className="size-4 text-ai" />
-                  <span>&quot;Bandingin performa Persija vs Bali United malam ini&quot;</span>
+                  <span>&quot;Gimana permainan Persija dibanding Bali United?&quot;</span>
                   <kbd className="ml-auto rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted-foreground">⌘K</kbd>
                 </div>
                 <div className="space-y-2.5 rounded-2xl border border-ai/35 bg-ai/[0.06] p-4 text-xs leading-relaxed text-foreground/90">
                   <div className="flex items-center gap-1.5 font-semibold text-ai">
-                    <Sparkles className="size-4" /> AI Football Copilot
+                    <Sparkles className="size-4" /> Jawaban AI
                   </div>
                   <p>
-                    Persija Jakarta (#2, 26 pts) sedang unggul 2-1 atas Bali United (#5, 23 pts) di menit 67&apos;.
-                    Persija lebih dominan dalam penguasaan bola (57%) dan mencatat 6 tembakan tepat sasaran.
+                    Persija lebih sering menguasai bola (57%). Dari 13 tembakan, 6 mengarah ke gawang. Bali United baru mencatat 3 tembakan tepat sasaran dari 8 percobaan.
                   </p>
                   <div className="grid grid-cols-2 gap-2 pt-1 tabular-nums">
                     <div className="rounded-xl border border-line bg-background/70 p-2.5">
-                      <div className="text-[10px] text-muted-foreground">Persija (Home)</div>
-                      <div className="text-sm font-bold text-live">13 Shots • 6 On Target</div>
+                      <div className="text-[10px] text-muted-foreground">Persija (tuan rumah)</div>
+                      <div className="text-sm font-bold text-live">13 tembakan • 6 tepat sasaran</div>
                     </div>
                     <div className="rounded-xl border border-line bg-background/70 p-2.5">
-                      <div className="text-[10px] text-muted-foreground">Bali United (Away)</div>
-                      <div className="text-sm font-bold text-sky-400">8 Shots • 3 On Target</div>
+                      <div className="text-[10px] text-muted-foreground">Bali United (tamu)</div>
+                      <div className="text-sm font-bold text-sky-400">8 tembakan • 3 tepat sasaran</div>
                     </div>
                   </div>
                 </div>
@@ -143,17 +142,17 @@ export function PreviewSection() {
                   <div className="flex items-center gap-2.5">
                     <span className="live-dot size-2.5 rounded-full bg-live" />
                     <div>
-                      <div className="text-xs font-bold text-white">Smart WhatsApp Alert Triggered</div>
-                      <div className="text-[11px] text-muted-foreground">Rule: Big Match masih imbang di menit 75+</div>
+                      <div className="text-xs font-bold text-white">Pesan dari PitchPulse</div>
+                      <div className="text-[11px] text-muted-foreground">Skor masih imbang setelah menit ke-75</div>
                     </div>
                   </div>
                   <span className="rounded bg-live/20 px-2 py-0.5 text-[10px] font-semibold text-live">VIP</span>
                 </div>
                 <div className="space-y-1.5 rounded-2xl border border-line bg-elevated/70 p-4 text-xs text-foreground/90">
-                  <div className="text-[10px] font-semibold text-live">WhatsApp Bot • 02:18 WIB</div>
+                  <div className="text-[10px] font-semibold text-live">WhatsApp • 22.18 WIB</div>
                   <p>
-                    <strong>⚡ BIG MATCH ALERT:</strong> Man City 1 - 1 Chelsea (76&apos;). Tempo tinggi di Etihad!
-                    Tonton live di Vidio / Champions TV.
+                    <strong>⚡ Menit ke-76</strong> • Man City dan Chelsea masih imbang 1–1.
+                    Masih sempat nonton di Vidio atau Champions TV.
                   </p>
                 </div>
               </div>

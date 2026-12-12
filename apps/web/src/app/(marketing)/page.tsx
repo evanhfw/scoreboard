@@ -9,9 +9,9 @@ import { PreviewSection } from "@/components/landing/preview-section";
 import { FeaturesSection } from "@/components/landing/features-section";
 
 export const metadata: Metadata = {
-  title: "90 Menit dalam Satu Scroll",
+  title: "Jadwal, siaran TV, dan skor bola",
   description:
-    "Live scores, 2D match tracker, analytics, AI insights, dan smart alerts untuk sepak bola Indonesia dan dunia. Chaos to clarity dalam satu layar.",
+    "Cek jadwal bola dalam WIB, cari tahu di mana bisa nonton, dan ikuti skor tim favoritmu. Mau nonton ulang? Sembunyikan dulu skornya.",
 };
 
 export default function MarketingHome() {
@@ -40,21 +40,20 @@ export default function MarketingHome() {
             >
               <div className="inline-flex items-center gap-2 rounded-full border border-line bg-background/70 px-3 py-1 text-xs text-foreground/80">
                 <ShieldCheck className="size-3.5 text-live" />
-                <span>100% Open Source &amp; Self-Hostable</span>
+                <span>PitchPulse gratis dan open source</span>
               </div>
               <h2 className="mx-auto max-w-2xl text-2xl font-extrabold tracking-tight sm:text-4xl">
-                Siap Pantau Tim Favoritmu Tanpa Ribet?
+                Tim mana yang kamu dukung?
               </h2>
               <p className="mx-auto max-w-xl text-sm leading-relaxed text-muted-foreground">
-                Pilih klub favoritmu sekarang untuk mendapatkan jadwal otomatis dalam WIB, AI Daily Brief, dan
-                pengalaman matchday yang bersih di desktop maupun HP.
+                Pilih tim favoritmu untuk melihat jadwal dan ringkasan pertandingannya. Kamu juga bisa menjalankan PitchPulse di server sendiri.
               </p>
               <div className="flex flex-col items-center justify-center gap-3 pt-2 sm:flex-row">
                 <Button asChild size="lg" className="h-12 w-full rounded-2xl px-7 text-sm font-bold shadow-lg shadow-live/20 sm:w-auto">
-                  <Link href="/signup">Daftar Sekarang (Gratis)</Link>
+                  <Link href="/signup">Daftar gratis</Link>
                 </Button>
                 <Button asChild variant="outline" size="lg" className="h-12 w-full rounded-2xl px-7 text-sm font-semibold sm:w-auto">
-                  <Link href="/signin">Sudah Punya Akun? Sign In</Link>
+                  <Link href="/signin">Sudah punya akun? Masuk</Link>
                 </Button>
               </div>
             </div>
@@ -66,17 +65,17 @@ export default function MarketingHome() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6 lg:px-8">
           <div className="flex items-center gap-2">
             <span className="font-bold text-foreground/80">PitchPulse</span>
-            <span>• Open-Source Football Superapp</span>
+            <span>• Open-Source Teman nonton bola</span>
           </div>
           <div className="flex items-center gap-5">
             <a href="#top" className="transition hover:text-foreground/80">
-              Kembali ke Atas
+              Kembali ke atas
             </a>
             <Link href="/signin" className="transition hover:text-foreground/80">
-              Sign In
+              Masuk
             </Link>
             <Link href="/signup" className="transition hover:text-foreground/80">
-              Sign Up
+              Daftar gratis
             </Link>
           </div>
         </div>

@@ -5,18 +5,18 @@ const cards = [
     className: "md:col-span-3",
     icon: <Pin className="size-5" />,
     iconClass: "border-live/30 bg-live/15 text-live",
-    title: "Pin Match & Live Wall",
-    body: "Sematkan pertandingan penting di sticky bar atas atau buka mode Live Wall untuk memantau 2–4 laga besar berdampingan sekaligus.",
-    tags: ["Sticky Live Bar", "Multi-Match Grid"],
+    title: "Pantau beberapa laga sekaligus",
+    body: "Sematkan laga tim favoritmu di atas layar. Kalau ada pertandingan lain yang juga seru, buka Live Wall untuk memantau sampai empat laga sekaligus.",
+    tags: ["Skor tersemat", "Live Wall"],
     tagClass: "border-live/25 bg-live/10 text-live",
   },
   {
     className: "md:col-span-3",
     icon: <Sparkles className="size-5" />,
     iconClass: "border-ai/35 bg-ai/10 text-ai",
-    title: "AI Catch Me Up & Unified ⌘K",
-    body: "Telat nonton menit ke-65? Klik satu tombol untuk ringkasan instan. Atau tekan ⌘K untuk pencarian cepat tim/pemain sekaligus tanya AI.",
-    tags: ["Auto Recap", "Ephemeral Chat"],
+    title: "Kejar yang terlewat",
+    body: "Baru bisa nonton di babak kedua? Baca ringkasan AI dulu. Kalau masih penasaran, tekan ⌘K untuk bertanya soal tim atau pemain.",
+    tags: ["Ringkasan laga", "Tanya AI"],
     tagClass: "border-ai/35 bg-ai/[0.06] text-ai",
   },
   {
@@ -24,8 +24,8 @@ const cards = [
     className: "md:col-span-2",
     icon: <BarChart3 className="size-5" />,
     iconClass: "border-sky-500/30 bg-sky-500/15 text-sky-400",
-    title: "Analytics-Heavy Charts",
-    body: "Match Momentum menit per menit, Player Radar Comparison, Season Points Progression, hingga Fixture Difficulty Rating (FDR).",
+    title: "Lihat kapan laga berubah",
+    body: "Cek kapan timmu mulai menekan lewat grafik momentum. Kamu juga bisa membandingkan dua pemain atau melihat perolehan poin tim dari pekan ke pekan.",
     tags: [],
     tagClass: "",
   },
@@ -33,8 +33,8 @@ const cards = [
     className: "md:col-span-2",
     icon: <Tv className="size-5" />,
     iconClass: "border-amber-500/30 bg-amber-500/15 text-amber-400",
-    title: "Siaran Lokal & .ics",
-    body: "Badge langsung channel lokal (Vidio, Indosiar, Champions TV), mode Spoiler-Free buat laga subuh, dan ekspor jadwal ke kalender (.ics).",
+    title: "Cari tahu di mana bisa nonton",
+    body: "Cek apakah laganya tayang di Vidio, Indosiar, atau Champions TV. Simpan jadwalnya ke kalender supaya kamu ingat jam mainnya.",
     tags: [],
     tagClass: "",
   },
@@ -42,8 +42,8 @@ const cards = [
     className: "md:col-span-2",
     icon: <Zap className="size-5" />,
     iconClass: "border-live/30 bg-live/15 text-live",
-    title: "Smart WA Alerts (VIP)",
-    body: "Aturan notifikasi WhatsApp khusus (misal Big Match imbang di menit 75+) lengkap dengan Quiet Hours jam 01:00–05:00 WIB.",
+    title: "Pesan WhatsApp untuk pengguna VIP",
+    body: "Mau dikabari kalau skor masih imbang setelah menit ke-75? Pilih kapan kamu mau dapat pesan dan atur jam tenang supaya tidurmu nggak terganggu.",
     tags: [],
     tagClass: "",
   },
@@ -54,9 +54,9 @@ export function FeaturesSection() {
     <section id="features" className="border-t border-line/70 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-12 max-w-2xl" data-reveal>
-          <span className="text-xs font-semibold tracking-widest text-live uppercase">Fitur Superapp</span>
+          <span className="text-xs font-semibold tracking-widest text-live uppercase">Fitur PitchPulse</span>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-4xl">
-            Semua yang Dicari Fans Bola, Tanpa Iklan Mengganggu
+            Cara kamu nonton, kamu yang atur
           </h2>
         </div>
 

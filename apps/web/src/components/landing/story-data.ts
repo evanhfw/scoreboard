@@ -18,12 +18,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 0,
     clock: "00'",
-    phase: "PRE-MATCH • LINEUP",
+    phase: "Susunan pemain",
     score: "0 - 0",
     tag: "Formasi 4-3-3 vs 4-2-3-1",
     callout:
-      "Pemain siap kick-off di JIS. Cek jadwal tayang lokal & simpan ke kalender.",
-    xg: "0.00 — 0.00",
+      "Persija memasang tiga penyerang. Bali United mengandalkan satu ujung tombak.",
+    xg: "0,00 — 0,00",
     possession: "50%",
     camPos: [0.4, 6.2, 7.4],
     camLook: [0, 0, 0.2],
@@ -34,12 +34,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 1,
     clock: "34'",
-    phase: "FIRST HALF • HIGH PRESS",
+    phase: "Babak pertama",
     score: "1 - 0",
-    tag: "Passing Network • Persija Menekan",
+    tag: "Persija mulai menekan",
     callout:
-      "Sirkulasi segitiga lini tengah Persija membuka ruang di sisi kanan. Laga ini ter-pin di Live Wall.",
-    xg: "0.94 — 0.38",
+      "Umpan pendek di tengah menarik pemain Bali United keluar. Sisi kanan pun terbuka.",
+    xg: "0,94 — 0,38",
     possession: "54%",
     camPos: [-2.2, 5.5, 6.2],
     camLook: [0.6, 0, 0],
@@ -50,12 +50,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 2,
     clock: "68'",
-    phase: "TURNING POINT • GOAL ARC",
+    phase: "Tayangan ulang",
     score: "2 - 1",
-    tag: "⚡ Shot Arc: Witan Sulaeman (58')",
+    tag: "Gol Witan Sulaeman (58')",
     callout:
-      "Tembakan melengkung xG 0.34 menembus pojok atas! AI Catch Me Up merangkumnya dalam 10 detik.",
-    xg: "1.84 — 0.92",
+      "Dari kanan, Witan melepas tendangan melengkung ke pojok atas gawang. Persija unggul lagi!",
+    xg: "1,84 — 0,92",
     possession: "57%",
     camPos: [3.1, 3.9, 4.8],
     camLook: [2.4, 0.3, -0.2],
@@ -66,12 +66,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 3,
     clock: "90+4'",
-    phase: "FULL TIME • TACTICAL RECAP",
+    phase: "Laga usai",
     score: "2 - 1",
-    tag: "Dominasi Zona Akhir & AI Recap",
+    tag: "Persija menang di kandang",
     callout:
-      "Peluit akhir berbunyi. Skor tetap aman di Spoiler-Free Mode sampai kamu siap nonton highlight.",
-    xg: "2.12 — 1.05",
+      "Bali United gagal membalas. Gol Witan jadi penentu kemenangan Persija di JIS.",
+    xg: "2,12 — 1,05",
     possession: "57%",
     camPos: [0, 8.6, 4.2],
     camLook: [0, 0, 0],
@@ -81,4 +81,4 @@ export const storyChapters: StoryChapter[] = [
   },
 ];
 
-export const chapterPills = ["00' Pre", "34' Live", "68' Gol", "90+4' FT"];
+export const chapterPills = ["00' Awal", "34' Live", "68' Rekap", "90+4' Usai"];

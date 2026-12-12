@@ -6,11 +6,11 @@ import { Activity, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const links = [
-  { href: "#story", label: "Cerita 90'" },
-  { href: "#preview", label: "Live Preview" },
-  { href: "#features", label: "Fitur Utama" },
-  { href: "#analytics", label: "Analytics & AI" },
-  { href: "#opensource", label: "Open Source" },
+  { href: "#story", label: "Cerita laga" },
+  { href: "#preview", label: "Coba demo" },
+  { href: "#features", label: "Fitur" },
+  { href: "#analytics", label: "Statistik" },
+  { href: "#opensource", label: "Open source" },
 ];
 
 export function LandingNav() {
@@ -25,7 +25,7 @@ export function LandingNav() {
           </span>
           <span>
             <span className="block text-base leading-none font-extrabold tracking-tight">PitchPulse</span>
-            <span className="mt-0.5 block text-[10px] text-muted-foreground">Football Superapp</span>
+            <span className="mt-0.5 block text-[10px] text-muted-foreground">Teman nonton bola</span>
           </span>
         </Link>
 
@@ -39,10 +39,10 @@ export function LandingNav() {
 
         <div className="hidden items-center gap-2.5 md:flex">
           <Button asChild variant="ghost" className="h-9 px-3.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
-            <Link href="/signin">Sign In</Link>
+            <Link href="/signin">Masuk</Link>
           </Button>
           <Button asChild className="h-9 px-4 text-xs font-bold shadow-lg shadow-live/20">
-            <Link href="/signup">Mulai Gratis</Link>
+            <Link href="/signup">Daftar gratis</Link>
           </Button>
         </div>
 
@@ -73,10 +73,10 @@ export function LandingNav() {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
             <Button asChild variant="outline" className="h-10">
-              <Link href="/signin">Sign In</Link>
+              <Link href="/signin">Masuk</Link>
             </Button>
             <Button asChild className="h-10 font-bold">
-              <Link href="/signup">Sign Up</Link>
+              <Link href="/signup">Daftar gratis</Link>
             </Button>
           </div>
         </div>

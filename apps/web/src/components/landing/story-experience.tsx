@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./landing.module.css";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
@@ -29,20 +30,18 @@ export function StoryExperience() {
 
   return (
     <section id="story" className="relative border-t border-line/70 py-16 sm:py-24">
-      <MotionLayer onChapterChange={setChapter} />
+      <MotionLayer onChapterChange={setChapter} reduced={reduced} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-12 max-w-2xl" data-reveal>
           <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest text-live uppercase">
             <span className="live-dot size-2 rounded-full bg-live" />
-            <span>Interactive Matchday Story</span>
+            <span>Contoh pertandingan</span>
           </div>
           <h2 className="mt-2 text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">
-            90 Menit dalam Satu Scroll.
+            Persija vs Bali United di JIS
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Saat kamu <strong className="text-foreground">scroll</strong>, jam pertandingan berjalan dan{" "}
-            <strong className="text-foreground">3D Tactical Pitch</strong> di sebelah kanan ikut berubah dari formasi
-            awal, pressing babak pertama, lintasan gol menit 68&apos;, hingga rekap penuh waktu.
+            Geser ke bawah untuk mengikuti jalannya laga. Di lapangan 3D, kamu bisa lihat bagaimana Persija membangun serangan sampai Witan mencetak gol.
           </p>
         </div>
 
@@ -70,12 +69,12 @@ export function StoryExperience() {
 
               <div className="relative h-[300px] overflow-hidden bg-[#080D15] sm:h-[380px] lg:h-[430px]">
                 <PitchScene chapter={active} reduced={reduced} />
-                <div className="pointer-events-none absolute top-3 left-3 max-w-[260px] rounded-2xl border border-live/35 bg-background/85 px-3.5 py-2.5 backdrop-blur-md transition-all duration-300 sm:top-4 sm:left-4">
+                <div key={active.index} className={`${styles.callout} pointer-events-none absolute top-3 left-3 max-w-[260px] rounded-2xl border border-live/35 bg-background/85 px-3.5 py-2.5 backdrop-blur-md transition-all duration-300 sm:top-4 sm:left-4`}>
                   <div className="text-[10px] font-bold tracking-wider text-live uppercase">{active.tag}</div>
                   <p className="mt-0.5 text-[11px] leading-snug text-foreground/90">{active.callout}</p>
                 </div>
                 <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-1 rounded-lg border border-line/70 bg-background/70 px-2.5 py-1 text-[10px] text-muted-foreground">
-                  <Move className="size-3 text-live" /> Geser sudut lapangan 3D
+                  <Move className="size-3 text-live" /> Seret untuk memutar lapangan
                 </div>
               </div>
 
@@ -104,7 +103,7 @@ export function StoryExperience() {
                   </span>
                   <span>•</span>
                   <span>
-                    Poss: <strong className="text-live">{active.possession}</strong>
+                    Penguasaan bola: <strong className="text-live">{active.possession}</strong>
                   </span>
                 </div>
               </div>
@@ -122,33 +121,30 @@ export function StoryExperience() {
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-live/35 bg-live/15 px-2.5 py-1 text-xs font-extrabold text-live tabular-nums">
-                  00&apos; • PRE-MATCH
+                  00&apos; • SEBELUM LAGA
                 </span>
-                <span className="text-[11px] font-medium text-muted-foreground">Babak 1 dari 4</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Bagian 1 dari 4</span>
               </div>
               <h3 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                Sebelum Kick-Off: Siap Tanpa Buka 5 Portal Berita.
+                Malam ini tayang di mana?
               </h3>
               <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Lagi di jalan atau baru selesai kerja? PitchPulse langsung menampilkan{" "}
-                <strong className="text-foreground">AI Match Preview</strong> 3 poin, badge siaran lokal resmi, dan
-                tombol ekspor kalender per pertandingan.
+                Persija menjamu Bali United pukul <strong className="text-foreground">19.00 WIB</strong>. Kamu bisa nonton di Indosiar atau Vidio. Masih di jalan? Simpan dulu jadwalnya.
               </p>
               <div className="space-y-3 rounded-2xl border border-line bg-background/85 p-4">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-foreground">📺 Indosiar • Vidio</span>
-                  <span className="font-bold text-live tabular-nums">19:00 WIB</span>
+                  <span className="font-bold text-live tabular-nums">19.00 WIB</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  AI Preview: Persija tak terkalahkan di 5 laga kandang terakhir; duel lini tengah melawan Eber Bessa
-                  bakal jadi kunci tempo.
+                  Persija belum kalah dalam lima laga kandang terakhir. Bisa nggak Bali United memutus tren itu malam ini?
                 </p>
                 <Link
                   href="/signup"
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-elevated py-2 text-xs font-semibold text-live transition hover:border-live/40 hover:bg-live/20"
                 >
                   <CalendarPlus className="size-3.5" />
-                  Simpan ke Kalender (.ics)
+                  Daftar untuk menyimpan jadwal
                 </Link>
               </div>
             </article>
@@ -163,17 +159,15 @@ export function StoryExperience() {
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-live/35 bg-live/15 px-2.5 py-1 text-xs font-extrabold text-live tabular-nums">
-                  <span className="live-dot size-1.5 rounded-full bg-live" /> 34&apos; • FIRST HALF
+                  <span className="live-dot size-1.5 rounded-full bg-live" /> 34&apos; • BABAK PERTAMA
                 </span>
-                <span className="text-[11px] font-medium text-muted-foreground">Babak 2 dari 4</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Bagian 2 dari 4</span>
               </div>
               <h3 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                3 Big Match Jalan Bareng? Sematkan di Live Wall.
+                Arsenal juga main?
               </h3>
               <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Laga Liga Super bentrok sama Premier League? Aktifkan <strong className="text-foreground">Pin Match</strong>{" "}
-                supaya skor tetap menempel di atas layar, atau buka mode{" "}
-                <strong className="text-foreground">Live Wall</strong> untuk memantau semuanya berdampingan.
+                Persija sudah unggul satu gol, tapi kamu juga penasaran sama Arsenal vs Liverpool. Buka <strong className="text-foreground">Live Wall</strong> untuk mengikuti dua laga ini berdampingan.
               </p>
               <div className="space-y-2.5 rounded-2xl border border-line bg-background/85 p-4">
                 <div className="flex items-center justify-between text-xs tabular-nums">
@@ -183,7 +177,7 @@ export function StoryExperience() {
                     <span className="text-muted-foreground">34&apos;</span>
                   </div>
                   <span className="rounded-lg border border-live/35 bg-live/15 px-2.5 py-1 text-[11px] font-semibold text-live">
-                    📌 Pinned
+                    📌 Disematkan
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-line/70 pt-2 text-xs text-muted-foreground tabular-nums">
@@ -209,27 +203,24 @@ export function StoryExperience() {
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-ai/35 bg-ai/10 px-2.5 py-1 text-xs font-extrabold text-ai tabular-nums">
-                  ⚡ 68&apos; • TURNING POINT
+                  ⚡ 68&apos; • TAYANGAN ULANG
                 </span>
-                <span className="text-[11px] font-medium text-muted-foreground">Babak 3 dari 4</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Bagian 3 dari 4</span>
               </div>
               <h3 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                Telat Nonton? Tangkap Momennya dalam 10 Detik.
+                Baru nyalain TV, kok sudah 2–1?
               </h3>
               <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Baru sempat buka HP di menit 68&apos;? Lihat lintasan gol 3D di lapangan, cek lonjakan{" "}
-                <strong className="text-foreground">Match Momentum</strong>, lalu klik{" "}
-                <strong className="text-ai">AI Catch Me Up</strong> untuk ringkasan instan tanpa scroll timeline
-                panjang.
+                Kalau kamu ketinggalan awal babak kedua, baca <strong className="text-ai">ringkasan AI</strong> ini dulu. Lalu lihat lagi arah tendangan Witan di lapangan 3D.
               </p>
               <div className="space-y-2.5 rounded-2xl border border-ai/35 bg-ai/[0.06] p-4">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-ai">
-                  <Sparkles className="size-3.5" /> AI Catch Me Up (Menit 68&apos;)
+                  <Sparkles className="size-3.5" /> Ringkasan AI • Menit ke-68
                 </div>
                 <p className="text-xs leading-relaxed text-foreground/90">
-                  Bali United sempat menyamakan kedudukan menit 49&apos;, namun{" "}
-                  <strong className="text-white">Witan Sulaeman (58&apos;)</strong> melepas tembakan melengkung dari sisi
-                  kanan (xG 0.34). Persija kini menguasai 57% bola.
+                  Bali United menyamakan skor di menit ke-49. Tapi skor imbang cuma bertahan sembilan menit.
+                  Di menit ke-58, <strong className="text-white">Witan Sulaeman</strong> membawa Persija kembali unggul
+                  lewat tendangan melengkung dari kanan.
                 </p>
               </div>
             </article>
@@ -244,29 +235,26 @@ export function StoryExperience() {
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/15 px-2.5 py-1 text-xs font-extrabold text-sky-300 tabular-nums">
-                  90+4&apos; • FULL TIME
+                  90+4&apos; • LAGA USAI
                 </span>
-                <span className="text-[11px] font-medium text-muted-foreground">Babak 4 dari 4</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Bagian 4 dari 4</span>
               </div>
               <h3 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                Ketiduran Laga Subuh? Aman dari Spoiler.
+                Mau nonton ulang tanpa tahu hasilnya?
               </h3>
               <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Aktifkan <strong className="text-foreground">Spoiler-Free Mode</strong> agar skor disamarkan sampai kamu
-                siap nonton highlight. Untuk pengguna VIP,{" "}
-                <strong className="text-live">Smart WA Alerts</strong> hanya mengirim notif saat aturanmu terpenuhi dan
-                menghormati Quiet Hours 01:00–05:00 WIB.
+                Sembunyikan skor sampai kamu selesai nonton. Coba tombol di bawah ini untuk melihat hasilnya, lalu sembunyikan lagi.
               </p>
               <div className="space-y-3 rounded-2xl border border-line bg-background/85 p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">Hasil Akhir Laga</span>
+                  <span className="text-xs text-muted-foreground">Skor akhir</span>
                   <button
                     type="button"
                     onClick={() => setSpoilerFree((value) => !value)}
                     aria-pressed={spoilerFree}
                     className="rounded-lg border border-line bg-elevated px-2.5 py-1 text-[11px] font-semibold text-foreground transition hover:bg-surface"
                   >
-                    {spoilerFree ? "🙈 Mode Spoiler-Free: ON" : "👁️ Skor Ditampilkan"}
+                    {spoilerFree ? "Tampilkan skor" : "Sembunyikan skor"}
                   </button>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-line bg-surface p-3 text-xs font-bold tabular-nums">

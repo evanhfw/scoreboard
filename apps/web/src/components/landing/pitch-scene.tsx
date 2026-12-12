@@ -241,6 +241,15 @@ export default function PitchScene({ chapter, reduced }: { chapter: StoryChapter
     resizeObserver.observe(container);
 
     const lookTarget = new THREE.Vector3(...initial.camLook);
+    const impact = new THREE.Mesh(
+      new THREE.RingGeometry(0.41, 0.45, 48),
+      new THREE.MeshBasicMaterial({ color: 0xc4b5fd, transparent: true, side: THREE.DoubleSide }),
+    );
+    impact.rotation.y = Math.PI / 2;
+    impact.position.copy(shotCurve.v2);
+    pitchGroup.add(impact);
+
+    let shotStart: number | null = null;
     let elapsed = 0;
     let last = performance.now();
     let frame = 0;
@@ -286,21 +295,32 @@ export default function PitchScene({ chapter, reduced }: { chapter: StoryChapter
         });
       }
 
-      shotTubeMat.opacity += ((active.showShotArc ? 0.92 : 0) - shotTubeMat.opacity) * 0.08;
-      ballMat.opacity += ((active.showShotArc ? 1 : 0) - ballMat.opacity) * 0.1;
-      if (active.showShotArc) {
-        shotCurve.getPoint((elapsed * 0.35) % 1, ballMesh.position);
-      }
+      // Allow the camera to settle before each replay, then trace the flight.
+      if (!active.showShotArc) shotStart = null;
+      else shotStart ??= elapsed;
+      const time = (elapsed - (shotStart ?? elapsed)) % 3.4;
+      const flight = calm ? 1 : THREE.MathUtils.clamp((time - 0.65) / 1.05, 0, 1);
+      const fade = calm ? 1 : THREE.MathUtils.clamp((3.4 - time) / 0.55, 0, 1);
+      ballMat.opacity = active.showShotArc ? fade : 0;
+      shotTubeMat.opacity = ballMat.opacity * 0.92;
+      const segments = Math.floor(flight * shotArc.geometry.parameters.tubularSegments);
+      shotArc.geometry.setDrawRange(0, segments * shotArc.geometry.parameters.radialSegments * 6);
+      shotCurve.getPoint(flight, ballMesh.position);
 
-      heatMat.opacity += ((active.showHeatZone ? 0.16 + Math.sin(elapsed * 2) * 0.04 : 0) - heatMat.opacity) * 0.06;
+      const pulse = THREE.MathUtils.clamp((time - 1.7) / 0.75, 0, 1);
+      impact.visible = active.showShotArc && !calm && pulse > 0 && pulse < 1;
+      impact.scale.setScalar(0.3 + pulse * 2);
+      impact.material.opacity = 1 - pulse;
+      const heat = calm ? 0.16 : 0.16 + Math.sin(elapsed * 2) * 0.04;
+      heatMat.opacity += ((active.showHeatZone ? heat : 0) - heatMat.opacity) * step;
 
       const idleX = calm ? 0 : Math.sin(elapsed * 0.35) * 0.35;
-      camera.position.x += (active.camPos[0] + idleX - camera.position.x) * (calm ? 0.2 : 0.05);
-      camera.position.y += (active.camPos[1] - camera.position.y) * (calm ? 0.2 : 0.05);
-      camera.position.z += (active.camPos[2] - camera.position.z) * (calm ? 0.2 : 0.05);
-      lookTarget.x += (active.camLook[0] - lookTarget.x) * 0.06;
-      lookTarget.y += (active.camLook[1] - lookTarget.y) * 0.06;
-      lookTarget.z += (active.camLook[2] - lookTarget.z) * 0.06;
+      camera.position.x += (active.camPos[0] + idleX - camera.position.x) * (calm ? 1 : 0.05);
+      camera.position.y += (active.camPos[1] - camera.position.y) * (calm ? 1 : 0.05);
+      camera.position.z += (active.camPos[2] - camera.position.z) * (calm ? 1 : 0.05);
+      lookTarget.x += (active.camLook[0] - lookTarget.x) * step;
+      lookTarget.y += (active.camLook[1] - lookTarget.y) * step;
+      lookTarget.z += (active.camLook[2] - lookTarget.z) * step;
       camera.lookAt(lookTarget);
 
       pitchGroup.rotation.y += (userYaw - pitchGroup.rotation.y) * 0.08;

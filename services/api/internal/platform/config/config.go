@@ -31,6 +31,7 @@ type Config struct {
 	PollUpcomingSec int
 	PollIdleSec     int
 	BroadcastsPath  string
+	ESPNProxyURL    string
 }
 
 // Load reads environment variables with safe defaults for local development.
@@ -59,6 +60,7 @@ func Load() Config {
 		PollUpcomingSec: getEnvInt("POLL_INTERVAL_UPCOMING_SEC", 300),
 		PollIdleSec:     getEnvInt("POLL_INTERVAL_IDLE_SEC", 1800),
 		BroadcastsPath:  getEnv("BROADCASTS_CONFIG_PATH", "/app/config/broadcasts.json"),
+		ESPNProxyURL:    getEnv("ESPN_PROXY_URL", ""),
 	}
 }
 

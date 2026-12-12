@@ -61,7 +61,11 @@ func NewPoller(cfg config.Config, pool *pgxpool.Pool, bus *eventbus.Bus, log *sl
 	if pool == nil {
 		return nil, fmt.Errorf("ingestion: nil database pool")
 	}
-	provider, err := NewESPNProvider("", cfg.BroadcastsPath, nil)
+	client, err := espnHTTPClient(cfg.ESPNProxyURL)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := NewESPNProvider("", cfg.BroadcastsPath, client)
 	if err != nil {
 		return nil, err
 	}

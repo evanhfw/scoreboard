@@ -6,10 +6,24 @@ package aidb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
+	GetCachedSummary(ctx context.Context, cacheKey string) (AiSummary, error)
+	GetMatchContext(ctx context.Context, id string) (GetMatchContextRow, error)
+	GetTeamRow(ctx context.Context, id string) (GetTeamRowRow, error)
+	GetTeamStanding(ctx context.Context, teamID string) (GetTeamStandingRow, error)
 	Healthcheck(ctx context.Context) (int32, error)
+	ListFavoriteTeams(ctx context.Context, userID uuid.UUID) ([]ListFavoriteTeamsRow, error)
+	ListMatchEvents(ctx context.Context, matchID string) ([]ListMatchEventsRow, error)
+	ListMatchesBetween(ctx context.Context, arg ListMatchesBetweenParams) ([]ListMatchesBetweenRow, error)
+	ListTeamRecentMatches(ctx context.Context, arg ListTeamRecentMatchesParams) ([]ListTeamRecentMatchesRow, error)
+	ListTeamStandings(ctx context.Context, arg ListTeamStandingsParams) ([]ListTeamStandingsRow, error)
+	ListTeamTopPlayers(ctx context.Context, arg ListTeamTopPlayersParams) ([]ListTeamTopPlayersRow, error)
+	ListTeamUpcomingMatches(ctx context.Context, arg ListTeamUpcomingMatchesParams) ([]ListTeamUpcomingMatchesRow, error)
+	UpsertAISummary(ctx context.Context, arg UpsertAISummaryParams) error
 }
 
 var _ Querier = (*Queries)(nil)

@@ -1,0 +1,8 @@
+# Design prototypes and handoff artifacts contain demo `data-key` attributes
+# that generic-api-key heuristic flags. No real credentials live there.
+[allowlist]
+description = "handoff fixtures"
+paths = [
+  '''docs/handoff/.*''',
+  '''pitchpulse-raw\.html''',
+]

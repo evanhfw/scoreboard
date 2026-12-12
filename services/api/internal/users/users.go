@@ -112,7 +112,7 @@ func (h *handlers) putFavorites(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, "begin_tx", err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	q := usersdb.New(tx)
 	if err := q.DeleteFavoriteTeams(r.Context(), u); err != nil {
 		h.serverError(w, "delete_favorites", err)

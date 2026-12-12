@@ -1,0 +1,10 @@
+name: pitchpulse-egress
+
+services:
+  tinyproxy:
+    image: ubuntu/squid:latest
+    restart: unless-stopped
+    ports:
+      - "${EGRESS_BIND_IP:-127.0.0.1}:3128:3128"
+    volumes:
+      - ./squid.conf:/etc/squid/squid.conf:ro

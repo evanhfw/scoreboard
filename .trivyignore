@@ -1,0 +1,3 @@
+# 32-bit-only OpenSSL flaw in the Debian 12 base of the web image. The image is
+# amd64; harmless here. Recheck when the distroless node24 base is refreshed.
+CVE-2026-31789

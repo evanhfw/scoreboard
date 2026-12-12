@@ -128,7 +128,7 @@ jobs:
             -e POSTGRES_DB=pitchpulse_dev -e POSTGRES_USER=pitchpulse_dev \
             -e POSTGRES_PASSWORD=changeme_strong_pw postgres:16-alpine
           for i in $(seq 1 30); do
-            if docker exec pg-shared pg_isready -U pitchpulse_dev >/dev/null 2>&1; then break; fi
+            if docker exec pg-shared psql -U pitchpulse_dev -d pitchpulse_dev -c 'select 1' >/dev/null 2>&1; then break; fi
             sleep 1
           done
           docker exec -i pg-shared psql -U pitchpulse_dev -d pitchpulse_dev -q < db/schema.sql

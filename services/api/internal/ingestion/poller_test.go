@@ -28,6 +28,7 @@ type fakeStore struct {
 
 func (f *fakeStore) UpsertLeague(context.Context, matchesdb.UpsertLeagueParams) error { return nil }
 func (f *fakeStore) UpsertTeam(context.Context, matchesdb.UpsertTeamParams) error     { return nil }
+func (f *fakeStore) EnsureTeam(context.Context, matchesdb.EnsureTeamParams) error     { return nil }
 func (f *fakeStore) UpsertMatch(context.Context, matchesdb.UpsertMatchParams) error {
 	f.matchUpserts++
 	return nil

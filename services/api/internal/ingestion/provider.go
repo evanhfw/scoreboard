@@ -72,19 +72,22 @@ type Scoreboard struct {
 
 // StandingInfo mirrors one standings row.
 type StandingInfo struct {
-	LeagueID string
-	Season   string
-	TeamID   string
-	Rank     int
-	Played   int
-	Won      int
-	Drawn    int
-	Lost     int
-	GF       int
-	GA       int
-	GD       int
-	Points   int
-	Form     string
+	LeagueID      string
+	Season        string
+	TeamID        string
+	TeamName      string
+	TeamShortName string
+	TeamLogo      string
+	Rank          int
+	Played        int
+	Won           int
+	Drawn         int
+	Lost          int
+	GF            int
+	GA            int
+	GD            int
+	Points        int
+	Form          string
 }
 
 // PlayerInfo mirrors one players row, with the numeric stat bag used for radar/per-90.

@@ -81,7 +81,8 @@ type matchOut struct {
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	dateRaw := r.URL.Query().Get("date")
-	day := time.Now().In(wib)
+	now := time.Now().In(wib)
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, wib)
 	if dateRaw != "" {
 		parsed, err := time.ParseInLocation("2006-01-02", dateRaw, wib)
 		if err != nil {

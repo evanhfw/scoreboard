@@ -137,3 +137,17 @@ func TestESPNProviderFetchTeamRoster(t *testing.T) {
 		t.Fatalf("stats = %+v", bruno)
 	}
 }
+
+func TestParseESPNTimeAllowsMissingSeconds(t *testing.T) {
+	got := parseESPNTime("2026-12-12T15:00Z")
+	want := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
+	if !got.Equal(want) {
+		t.Fatalf("parseESPNTime = %s, want %s", got, want)
+	}
+	if !parseESPNTime("2026-12-12T15:04:05Z").Equal(time.Date(2026, 12, 12, 15, 4, 5, 0, time.UTC)) {
+		t.Fatal("RFC3339 with seconds must still parse")
+	}
+	if !parseESPNTime("nonsense").IsZero() {
+		t.Fatal("invalid input must return zero time")
+	}
+}

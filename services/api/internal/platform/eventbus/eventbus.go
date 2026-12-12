@@ -43,11 +43,11 @@ type MatchStateUpdated struct {
 
 // Bus is a typed in-process pub/sub with non-blocking drop-on-full safety.
 type Bus struct {
-	mu           sync.RWMutex
-	eventSubs    map[uint64]chan MatchEventOccurred
-	stateSubs    map[uint64]chan MatchStateUpdated
-	nextSubID    uint64
-	bufferSize   int
+	mu         sync.RWMutex
+	eventSubs  map[uint64]chan MatchEventOccurred
+	stateSubs  map[uint64]chan MatchStateUpdated
+	nextSubID  uint64
+	bufferSize int
 }
 
 // New creates a new EventBus with the given per-subscriber channel buffer size.

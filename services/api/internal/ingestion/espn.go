@@ -235,20 +235,27 @@ func (p *ESPNProvider) FetchStandings(ctx context.Context, leagueID, season stri
 		if rank == 0 {
 			rank = i + 1
 		}
+		logo := entry.Team.Logo
+		if logo == "" {
+			logo = firstLogo(entry.Team.Logos)
+		}
 		row := StandingInfo{
-			LeagueID: leagueID,
-			Season:   year,
-			TeamID:   entry.Team.ID,
-			Rank:     rank,
-			Played:   statInt(entry.Stats, "gamesPlayed", "played"),
-			Won:      statInt(entry.Stats, "wins"),
-			Drawn:    statInt(entry.Stats, "ties", "draws"),
-			Lost:     statInt(entry.Stats, "losses"),
-			GF:       statInt(entry.Stats, "pointsFor", "goalsFor"),
-			GA:       statInt(entry.Stats, "pointsAgainst", "goalsAgainst"),
-			GD:       statInt(entry.Stats, "pointDifferential", "goalDifference"),
-			Points:   statInt(entry.Stats, "points"),
-			Form:     statForm(entry.Stats),
+			LeagueID:      leagueID,
+			Season:        year,
+			TeamID:        entry.Team.ID,
+			TeamName:      entry.Team.DisplayName,
+			TeamShortName: entry.Team.ShortDisplayName,
+			TeamLogo:      logo,
+			Rank:          rank,
+			Played:        statInt(entry.Stats, "gamesPlayed", "played"),
+			Won:           statInt(entry.Stats, "wins"),
+			Drawn:         statInt(entry.Stats, "ties", "draws"),
+			Lost:          statInt(entry.Stats, "losses"),
+			GF:            statInt(entry.Stats, "pointsFor", "goalsFor"),
+			GA:            statInt(entry.Stats, "pointsAgainst", "goalsAgainst"),
+			GD:            statInt(entry.Stats, "pointDifferential", "goalDifference"),
+			Points:        statInt(entry.Stats, "points"),
+			Form:          statForm(entry.Stats),
 		}
 		rows = append(rows, row)
 	}
@@ -460,12 +467,14 @@ func firstLogo(logos []espnLogo) string {
 	return ""
 }
 
+// parseESPNTime accepts ESPN timestamps with or without seconds ("...T15:00Z").
 func parseESPNTime(raw string) time.Time {
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return time.Time{}
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t
+		}
 	}
-	return t
+	return time.Time{}
 }
 
 func statInt(stats []espnStat, names ...string) int {

@@ -10,6 +10,31 @@ import (
 	"time"
 )
 
+const ensureTeam = `-- name: EnsureTeam :exec
+INSERT INTO teams (id, league_id, name, short_name, logo_url)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO NOTHING
+`
+
+type EnsureTeamParams struct {
+	ID        string `json:"id"`
+	LeagueID  string `json:"league_id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	LogoUrl   string `json:"logo_url"`
+}
+
+func (q *Queries) EnsureTeam(ctx context.Context, arg EnsureTeamParams) error {
+	_, err := q.db.Exec(ctx, ensureTeam,
+		arg.ID,
+		arg.LeagueID,
+		arg.Name,
+		arg.ShortName,
+		arg.LogoUrl,
+	)
+	return err
+}
+
 const finishedMatchesByTeam = `-- name: FinishedMatchesByTeam :many
 SELECT id, home_team_id, away_team_id, home_score, away_score, kickoff_at
 FROM matches

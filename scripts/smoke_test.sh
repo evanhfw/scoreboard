@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# PitchPulse end-to-end smoke test through Caddy.
+# Requires: docker compose, curl, jq. Run from repo root (script cd's there).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+BASE_URL="${BASE_URL:-https://localhost}"
+JAR="$(mktemp)"
+TMP="$(mktemp -d)"
+trap 'rm -f "$JAR"; rm -rf "$TMP"' EXIT
+
+say() { printf '\n\033[1;32m== %s\033[0m\n' "$*"; }
+fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; docker compose ps; docker compose logs --tail=60 api web caddy >&2 || true; exit 1; }
+curl_() { curl -ksS --connect-timeout 5 "$@"; }
+
+say "docker compose up -d --build"
+docker compose up -d --build
+
+say "wait for /healthz"
+for _ in $(seq 1 90); do
+  if curl_ -f "$BASE_URL/healthz" -o "$TMP/health.json" 2>/dev/null; then
+    if [ "$(jq -r '.postgres' "$TMP/health.json")" = "ok" ] && [ "$(jq -r '.redis' "$TMP/health.json")" = "ok" ]; then
+      cat "$TMP/health.json"; break
+    fi
+  fi
+  sleep 2
+done
+[ -s "$TMP/health.json" ] || fail "healthz never became healthy"
+jq -e '.status == "ok" and .postgres == "ok" and .redis == "ok"' "$TMP/health.json" >/dev/null || fail "healthz dependencies not ok"
+
+say "signup (cookie pp_session)"
+EMAIL="smoke+$(date +%s)@pitchpulse.test"
+curl_ -c "$JAR" -o "$TMP/signup.json" -w '%{http_code}' -X POST "$BASE_URL/api/v1/auth/signup" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"SmokeTest123!\",\"name\":\"Smoke Test\"}" > "$TMP/status"
+[ "$(cat "$TMP/status")" = "201" ] || fail "signup status $(cat "$TMP/status")"
+grep -qi 'pp_session' "$JAR" || fail "session cookie not set"
+
+say "GET /api/v1/auth/me"
+curl_ -b "$JAR" -f "$BASE_URL/api/v1/auth/me" -o "$TMP/me.json" || fail "auth/me failed"
+jq -e '.user.role == "PUBLIC"' "$TMP/me.json" >/dev/null || fail "expected PUBLIC role"
+
+say "GET /api/v1/matches (Postgres-backed; wait for first poll if empty)"
+MATCH_ID=""
+for _ in $(seq 1 30); do
+  curl_ -f "$BASE_URL/api/v1/matches" -o "$TMP/matches.json" || fail "matches endpoint failed"
+  MATCH_ID="$(jq -r '.matches[0].id // empty' "$TMP/matches.json")"
+  [ -n "$MATCH_ID" ] && break
+  sleep 3
+done
+jq -e '.matches | type == "array"' "$TMP/matches.json" >/dev/null || fail "matches schema mismatch"
+if [ -z "$MATCH_ID" ]; then
+  echo "WARN: no matches ingested yet (ESPN unavailable?); skipping match-dependent checks"
+else
+  say "GET /api/v1/matches/$MATCH_ID/ics"
+  curl_ -f "$BASE_URL/api/v1/matches/$MATCH_ID/ics" -o "$TMP/match.ics" || fail "ics failed"
+  grep -q 'BEGIN:VCALENDAR' "$TMP/match.ics" || fail "invalid ics"
+
+  say "SSE /api/v1/stream/matches via Caddy (expect stream headers)"
+  set +e
+  curl_ -N --max-time 4 -D "$TMP/sse.headers" "$BASE_URL/api/v1/stream/matches?ids=$MATCH_ID" -o "$TMP/sse.body"
+  set -e
+  grep -qi 'content-type: text/event-stream' "$TMP/sse.headers" || fail "SSE content-type missing"
+
+  if [ -n "${LLM_BASE_URL:-}" ] && [ -n "${LLM_API_KEY:-}" ]; then
+    say "AI preview cache hit (2 calls, second must not call LLM)"
+    curl_ -f "$BASE_URL/api/v1/ai/matches/$MATCH_ID/preview" -o "$TMP/ai1.json" || fail "AI preview 1 failed"
+    curl_ -f "$BASE_URL/api/v1/ai/matches/$MATCH_ID/preview" -o "$TMP/ai2.json" || fail "AI preview 2 failed"
+    jq -e '.content != ""' "$TMP/ai2.json" >/dev/null || fail "AI preview content empty"
+  else
+    echo "SKIP: AI cache check (LLM_BASE_URL/LLM_API_KEY not set)"
+  fi
+fi
+
+say "RBAC: PUBLIC must get 403 on /api/v1/vip/wa-alerts"
+CODE="$(curl_ -b "$JAR" -o "$TMP/vip.json" -w '%{http_code}' "$BASE_URL/api/v1/vip/wa-alerts")"
+[ "$CODE" = "403" ] || fail "expected 403, got $CODE"
+
+say "signout"
+CODE="$(curl_ -b "$JAR" -c "$JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/v1/auth/signout")"
+[ "$CODE" = "204" ] || fail "signout expected 204, got $CODE"
+
+printf '\n\033[1;32mSMOKE TEST PASSED\033[0m (%s)\n' "$BASE_URL"

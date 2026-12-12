@@ -29,11 +29,11 @@ var ErrUnauthorized = errors.New("unauthorized")
 
 // User is the authenticated principal attached to a request context.
 type User struct {
-	ID                string `json:"id"`
-	Email             string `json:"email"`
-	Name              string `json:"name"`
-	Role              string `json:"role"`
-	SpoilerFreeDefault bool  `json:"spoiler_free_default"`
+	ID                 string `json:"id"`
+	Email              string `json:"email"`
+	Name               string `json:"name"`
+	Role               string `json:"role"`
+	SpoilerFreeDefault bool   `json:"spoiler_free_default"`
 }
 
 // IsVIP reports whether the user has the VIP role.

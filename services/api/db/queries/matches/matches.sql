@@ -173,3 +173,8 @@ WHERE (home_team_id = $1 OR away_team_id = $1)
   AND status = 'FINISHED'
 ORDER BY kickoff_at ASC
 LIMIT $2;
+
+-- name: EnsureTeam :exec
+INSERT INTO teams (id, league_id, name, short_name, logo_url)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO NOTHING;

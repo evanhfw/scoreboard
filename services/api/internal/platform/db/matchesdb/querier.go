@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	EnsureTeam(ctx context.Context, arg EnsureTeamParams) error
 	FinishedMatchesByTeam(ctx context.Context, arg FinishedMatchesByTeamParams) ([]FinishedMatchesByTeamRow, error)
 	GetLeague(ctx context.Context, id string) (GetLeagueRow, error)
 	GetMatch(ctx context.Context, id string) (GetMatchRow, error)

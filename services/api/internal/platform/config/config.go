@@ -8,57 +8,57 @@ import (
 
 // Config holds runtime configuration loaded from environment variables.
 type Config struct {
-	Port             string
-	AppURL           string
-	DatabaseURL      string
-	RedisAddr        string
-	SessionSecret    string
-	CookieSecure     bool
-	GoogleClientID   string
-	GoogleSecret     string
-	GitHubClientID   string
-	GitHubSecret     string
-	LLMBaseURL       string
-	LLMAPIKey        string
-	LLMModel         string
-	LLMTimeout       time.Duration
-	CopilotLimitPub  int
-	CopilotLimitVIP  int
-	WAHABaseURL      string
-	WAHAAPIKey       string
-	WAHASession      string
-	PollLiveSec      int
-	PollUpcomingSec  int
-	PollIdleSec      int
-	BroadcastsPath   string
+	Port            string
+	AppURL          string
+	DatabaseURL     string
+	RedisAddr       string
+	SessionSecret   string
+	CookieSecure    bool
+	GoogleClientID  string
+	GoogleSecret    string
+	GitHubClientID  string
+	GitHubSecret    string
+	LLMBaseURL      string
+	LLMAPIKey       string
+	LLMModel        string
+	LLMTimeout      time.Duration
+	CopilotLimitPub int
+	CopilotLimitVIP int
+	WAHABaseURL     string
+	WAHAAPIKey      string
+	WAHASession     string
+	PollLiveSec     int
+	PollUpcomingSec int
+	PollIdleSec     int
+	BroadcastsPath  string
 }
 
 // Load reads environment variables with safe defaults for local development.
 func Load() Config {
 	return Config{
-		Port:             getEnv("PORT", "8080"),
-		AppURL:           getEnv("APP_URL", "http://localhost"),
-		DatabaseURL:      getEnv("DATABASE_URL", "postgres://pitchpulse:changeme_strong_pw@localhost:5432/pitchpulse?sslmode=disable"),
-		RedisAddr:        getEnv("REDIS_ADDR", "localhost:6379"),
-		SessionSecret:    getEnv("SESSION_SECRET", "dev_session_secret_change_me_32b"),
-		CookieSecure:     getEnvBool("COOKIE_SECURE", false),
-		GoogleClientID:   getEnv("GOOGLE_CLIENT_ID", ""),
-		GoogleSecret:     getEnv("GOOGLE_CLIENT_SECRET", ""),
-		GitHubClientID:   getEnv("GITHUB_CLIENT_ID", ""),
-		GitHubSecret:     getEnv("GITHUB_CLIENT_SECRET", ""),
-		LLMBaseURL:       getEnv("LLM_BASE_URL", ""),
-		LLMAPIKey:        getEnv("LLM_API_KEY", ""),
-		LLMModel:         getEnv("LLM_MODEL", "gpt-4o-mini"),
-		LLMTimeout:       time.Duration(getEnvInt("LLM_TIMEOUT_SECONDS", 45)) * time.Second,
-		CopilotLimitPub:  getEnvInt("AI_COPILOT_DAILY_LIMIT_PUBLIC", 20),
-		CopilotLimitVIP:  getEnvInt("AI_COPILOT_DAILY_LIMIT_VIP", 200),
-		WAHABaseURL:      getEnv("WAHA_BASE_URL", ""),
-		WAHAAPIKey:       getEnv("WAHA_API_KEY", ""),
-		WAHASession:      getEnv("WAHA_SESSION", "default"),
-		PollLiveSec:      getEnvInt("POLL_INTERVAL_LIVE_SEC", 20),
-		PollUpcomingSec:  getEnvInt("POLL_INTERVAL_UPCOMING_SEC", 300),
-		PollIdleSec:      getEnvInt("POLL_INTERVAL_IDLE_SEC", 1800),
-		BroadcastsPath:   getEnv("BROADCASTS_CONFIG_PATH", "/app/config/broadcasts.json"),
+		Port:            getEnv("PORT", "8080"),
+		AppURL:          getEnv("APP_URL", "http://localhost"),
+		DatabaseURL:     getEnv("DATABASE_URL", "postgres://pitchpulse:changeme_strong_pw@localhost:5432/pitchpulse?sslmode=disable"),
+		RedisAddr:       getEnv("REDIS_ADDR", "localhost:6379"),
+		SessionSecret:   getEnv("SESSION_SECRET", "dev_session_secret_change_me_32b"),
+		CookieSecure:    getEnvBool("COOKIE_SECURE", false),
+		GoogleClientID:  getEnv("GOOGLE_CLIENT_ID", ""),
+		GoogleSecret:    getEnv("GOOGLE_CLIENT_SECRET", ""),
+		GitHubClientID:  getEnv("GITHUB_CLIENT_ID", ""),
+		GitHubSecret:    getEnv("GITHUB_CLIENT_SECRET", ""),
+		LLMBaseURL:      getEnv("LLM_BASE_URL", ""),
+		LLMAPIKey:       getEnv("LLM_API_KEY", ""),
+		LLMModel:        getEnv("LLM_MODEL", "gpt-4o-mini"),
+		LLMTimeout:      time.Duration(getEnvInt("LLM_TIMEOUT_SECONDS", 45)) * time.Second,
+		CopilotLimitPub: getEnvInt("AI_COPILOT_DAILY_LIMIT_PUBLIC", 20),
+		CopilotLimitVIP: getEnvInt("AI_COPILOT_DAILY_LIMIT_VIP", 200),
+		WAHABaseURL:     getEnv("WAHA_BASE_URL", ""),
+		WAHAAPIKey:      getEnv("WAHA_API_KEY", ""),
+		WAHASession:     getEnv("WAHA_SESSION", "default"),
+		PollLiveSec:     getEnvInt("POLL_INTERVAL_LIVE_SEC", 20),
+		PollUpcomingSec: getEnvInt("POLL_INTERVAL_UPCOMING_SEC", 300),
+		PollIdleSec:     getEnvInt("POLL_INTERVAL_IDLE_SEC", 1800),
+		BroadcastsPath:  getEnv("BROADCASTS_CONFIG_PATH", "/app/config/broadcasts.json"),
 	}
 }
 

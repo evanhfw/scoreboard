@@ -21,6 +21,7 @@ var wib = time.FixedZone("WIB", 7*60*60)
 type Store interface {
 	UpsertLeague(ctx context.Context, arg matchesdb.UpsertLeagueParams) error
 	UpsertTeam(ctx context.Context, arg matchesdb.UpsertTeamParams) error
+	EnsureTeam(ctx context.Context, arg matchesdb.EnsureTeamParams) error
 	UpsertMatch(ctx context.Context, arg matchesdb.UpsertMatchParams) error
 	UpdateMatchDetails(ctx context.Context, arg matchesdb.UpdateMatchDetailsParams) error
 	UpsertMatchEvent(ctx context.Context, arg matchesdb.UpsertMatchEventParams) error
@@ -315,6 +316,21 @@ func (p *Poller) syncStandings(ctx context.Context) {
 			continue
 		}
 		for _, row := range rows {
+			shortName := row.TeamShortName
+			if shortName == "" {
+				shortName = row.TeamName
+			}
+			if row.TeamName != "" {
+				if err := p.store.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
+					ID:        row.TeamID,
+					LeagueID:  row.LeagueID,
+					Name:      row.TeamName,
+					ShortName: shortName,
+					LogoUrl:   row.TeamLogo,
+				}); err != nil {
+					p.log.Warn("ingestion_ensure_standing_team_failed", "team", row.TeamID, "err", err)
+				}
+			}
 			if err := p.store.UpsertStanding(ctx, matchesdb.UpsertStandingParams{
 				LeagueID: row.LeagueID,
 				Season:   row.Season,

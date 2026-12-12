@@ -62,13 +62,14 @@ else
   set -e
   grep -qi 'content-type: text/event-stream' "$TMP/sse.headers" || fail "SSE content-type missing"
 
-  if [ -n "${LLM_BASE_URL:-}" ] && [ -n "${LLM_API_KEY:-}" ]; then
-    say "AI preview cache hit (2 calls, second must not call LLM)"
-    curl_ -f "$BASE_URL/api/v1/ai/matches/$MATCH_ID/preview" -o "$TMP/ai1.json" || fail "AI preview 1 failed"
+  say "AI preview cache hit (2 calls, second must not call LLM)"
+  CODE="$(curl_ -o "$TMP/ai1.json" -w '%{http_code}' "$BASE_URL/api/v1/ai/matches/$MATCH_ID/preview")"
+  if [ "$CODE" = "503" ]; then
+    echo "SKIP: AI cache check (LLM not configured in the API container)"
+  else
+    [ "$CODE" = "200" ] || fail "AI preview 1 returned $CODE"
     curl_ -f "$BASE_URL/api/v1/ai/matches/$MATCH_ID/preview" -o "$TMP/ai2.json" || fail "AI preview 2 failed"
     jq -e '.content != ""' "$TMP/ai2.json" >/dev/null || fail "AI preview content empty"
-  else
-    echo "SKIP: AI cache check (LLM_BASE_URL/LLM_API_KEY not set)"
   fi
 fi
 

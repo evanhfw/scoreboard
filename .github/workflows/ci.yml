@@ -35,6 +35,15 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           "$(go env GOPATH)/bin/govulncheck" ./...
 
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v "$PWD/services/api:/app" -w /app \
+            golangci/golangci-lint:latest-alpine golangci-lint run --timeout=5m
+
   web:
     name: pnpm typecheck + build
     runs-on: ubuntu-latest
@@ -66,6 +75,19 @@ jobs:
         run: cp deploy/.env.example deploy/.env && docker compose -f deploy/docker-compose.yml config >/dev/null
       - name: vps compose
         run: docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml config >/dev/null
+
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            zricethezav/gitleaks:latest detect \
+            --source /repo --config /repo/.gitleaks.toml --redact
 
   integration:
     name: postgres integration

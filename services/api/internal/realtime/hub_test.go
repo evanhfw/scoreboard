@@ -35,7 +35,7 @@ func startStream(t *testing.T, bus *eventbus.Bus, ids string) (*Hub, *httptest.S
 	if err != nil {
 		t.Fatalf("open stream: %v", err)
 	}
-	t.Cleanup(func() { resp.Body.Close() })
+	t.Cleanup(func() { _ = resp.Body.Close() })
 
 	if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
 		t.Fatalf("content-type = %q", got)
@@ -118,7 +118,7 @@ func TestHubDisconnectCleanup(t *testing.T) {
 	}
 	waitFor(t, func() bool { return hub.clientCount() == 1 })
 
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	waitFor(t, func() bool { return hub.clientCount() == 0 })
 
 	// Hub keeps serving new clients after a disconnect.
@@ -126,7 +126,7 @@ func TestHubDisconnectCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen stream: %v", err)
 	}
-	defer resp2.Body.Close()
+	defer func() { _ = resp2.Body.Close() }()
 	waitFor(t, func() bool { return hub.clientCount() == 1 })
 }
 
@@ -147,7 +147,7 @@ func TestHubHeartbeat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open stream: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	sc := bufio.NewScanner(resp.Body)
 	var sawPing bool

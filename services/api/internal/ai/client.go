@@ -71,7 +71,7 @@ func (c *Client) Stream(ctx context.Context, system, user string, onToken func(s
 			openai.UserMessage(user),
 		},
 	})
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	for stream.Next() {
 		chunk := stream.Current()
 		if len(chunk.Choices) == 0 {

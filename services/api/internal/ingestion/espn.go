@@ -130,7 +130,7 @@ func (p *ESPNProvider) FetchMatchSummary(ctx context.Context, leagueID, matchID 
 
 	lineups := map[string][]map[string]any{"home": {}, "away": {}}
 	for _, roster := range payload.Rosters {
-		side := "home"
+		var side string
 		switch roster.Team.ID {
 		case details.HomeTeamID:
 			side = "home"
@@ -321,7 +321,7 @@ func (p *ESPNProvider) getJSON(ctx context.Context, url string, dst any) error {
 	if err != nil {
 		return fmt.Errorf("espn request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("espn %s: status %d", url, resp.StatusCode)
 	}

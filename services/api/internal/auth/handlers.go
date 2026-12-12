@@ -138,7 +138,9 @@ func (h *handlers) signin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := h.q.GetUserByEmail(r.Context(), normalizeEmail(req.Email))
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.PasswordHash == "") {
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Equalize timing with a wrong-password attempt on an existing account.
+		verifyPassword(req.Password, dummyPasswordHash)
 		httpx.WriteError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau password salah.")
 		return
 	}
@@ -146,7 +148,10 @@ func (h *handlers) signin(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, "get_user_by_email", err)
 		return
 	}
-	if !verifyPassword(req.Password, row.PasswordHash) {
+	if row.PasswordHash == "" || !verifyPassword(req.Password, row.PasswordHash) {
+		if row.PasswordHash == "" {
+			verifyPassword(req.Password, dummyPasswordHash)
+		}
 		httpx.WriteError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau password salah.")
 		return
 	}

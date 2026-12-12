@@ -19,6 +19,10 @@ const (
 	argonKeyLen      = 32
 )
 
+// dummyPasswordHash is verified on unknown-email signin so the response costs
+// the same argon2id work as a wrong password.
+const dummyPasswordHash = "$argon2id$v=19$m=65536,t=3,p=2$cGl0Y2hwdWxzZS1kdW1teS1zYWx0$qJE/6EaDShrQk2XCzfiV3FXO4ZNY8Lvwux7zIc19hr4"
+
 // hashPassword returns an argon2id PHC string.
 func hashPassword(password string) (string, error) {
 	salt := make([]byte, argonSaltLen)

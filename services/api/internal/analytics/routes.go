@@ -1,0 +1,375 @@
+package analytics
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
+	"github.com/pitchpulse/api/internal/platform/httpx"
+)
+
+// Deps are the shared infrastructure handles needed by the analytics API.
+type Deps struct {
+	Pool *pgxpool.Pool
+}
+
+type handler struct {
+	q *matchesdb.Queries
+}
+
+// RegisterRoutes mounts the standings, leaders, team and player analytics endpoints.
+func RegisterRoutes(r chi.Router, deps Deps) {
+	h := &handler{q: matchesdb.New(deps.Pool)}
+	r.Get("/leagues/{id}/standings", h.standings)
+	r.Get("/leagues/{id}/leaders", h.leaders)
+	r.Get("/teams/{id}", h.team)
+	r.Get("/players/{id}", h.player)
+}
+
+type teamRef struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	LogoURL   string `json:"logo_url"`
+}
+
+type leagueRef struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	BroadcastLabel string `json:"broadcast_label,omitempty"`
+}
+
+type standingRow struct {
+	LeagueID string  `json:"league_id"`
+	Season   string  `json:"season"`
+	TeamID   string  `json:"team_id"`
+	Team     teamRef `json:"team"`
+	Rank     int     `json:"rank"`
+	Played   int     `json:"played"`
+	Won      int     `json:"won"`
+	Drawn    int     `json:"drawn"`
+	Lost     int     `json:"lost"`
+	GF       int     `json:"gf"`
+	GA       int     `json:"ga"`
+	GD       int     `json:"gd"`
+	Points   int     `json:"points"`
+	Form     string  `json:"form"`
+}
+
+func (h *handler) standings(w http.ResponseWriter, r *http.Request) {
+	leagueID := chi.URLParam(r, "id")
+	season := strings.TrimSpace(r.URL.Query().Get("season"))
+	if season == "" {
+		latest, err := h.q.LatestSeason(r.Context(), leagueID)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load standings")
+			return
+		}
+		season = latest
+	}
+	rows, err := h.q.ListStandings(r.Context(), matchesdb.ListStandingsParams{
+		LeagueID: leagueID,
+		Season:   season,
+	})
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load standings")
+		return
+	}
+	resp := struct {
+		League leagueRef     `json:"league"`
+		Season string        `json:"season"`
+		Rows   []standingRow `json:"rows"`
+	}{
+		League: leagueRef{ID: leagueID},
+		Season: season,
+		Rows:   make([]standingRow, 0, len(rows)),
+	}
+	if league, err := h.q.GetLeague(r.Context(), leagueID); err == nil {
+		resp.League = leagueRef{ID: league.ID, Name: league.Name, BroadcastLabel: league.BroadcastLabel}
+	}
+	for _, row := range rows {
+		resp.Rows = append(resp.Rows, standingRow{
+			LeagueID: row.LeagueID,
+			Season:   row.Season,
+			TeamID:   row.TeamID,
+			Team:     teamRef{ID: row.TeamID, Name: row.TeamName, ShortName: row.TeamShortName, LogoURL: row.TeamLogoUrl},
+			Rank:     int(row.Rank),
+			Played:   int(row.Played),
+			Won:      int(row.Won),
+			Drawn:    int(row.Drawn),
+			Lost:     int(row.Lost),
+			GF:       int(row.Gf),
+			GA:       int(row.Ga),
+			GD:       int(row.Gd),
+			Points:   int(row.Points),
+			Form:     row.Form,
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+type playerStat struct {
+	PlayerID   string `json:"player_id"`
+	PlayerName string `json:"player_name"`
+	TeamID     string `json:"team_id"`
+	TeamName   string `json:"team_name"`
+	Value      int    `json:"value"`
+}
+
+func (h *handler) leaders(w http.ResponseWriter, r *http.Request) {
+	leagueID := chi.URLParam(r, "id")
+	scorers, err := h.q.TopScorers(r.Context(), matchesdb.TopScorersParams{LeagueID: leagueID, Limit: 10})
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load leaders")
+		return
+	}
+	assists, err := h.q.TopAssists(r.Context(), matchesdb.TopAssistsParams{LeagueID: leagueID, Limit: 10})
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load leaders")
+		return
+	}
+	resp := struct {
+		LeagueID string       `json:"league_id"`
+		Scorers  []playerStat `json:"scorers"`
+		Assists  []playerStat `json:"assists"`
+	}{
+		LeagueID: leagueID,
+		Scorers:  make([]playerStat, 0, len(scorers)),
+		Assists:  make([]playerStat, 0, len(assists)),
+	}
+	for _, s := range scorers {
+		resp.Scorers = append(resp.Scorers, playerStat{
+			PlayerID: s.PlayerID, PlayerName: s.PlayerName, TeamID: s.TeamID, TeamName: s.TeamName, Value: int(s.Value),
+		})
+	}
+	for _, a := range assists {
+		resp.Assists = append(resp.Assists, playerStat{
+			PlayerID: a.PlayerID, PlayerName: a.PlayerName, TeamID: a.TeamID, TeamName: a.TeamName, Value: int(a.Value),
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+type teamDetail struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	LogoURL   string `json:"logo_url"`
+	LeagueID  string `json:"league_id"`
+	Venue     string `json:"venue"`
+	FormLast5 string `json:"form_last5"`
+}
+
+type fdrFixture struct {
+	MatchID    string    `json:"match_id"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+	Opponent   teamRef   `json:"opponent"`
+	Difficulty int       `json:"difficulty"`
+}
+
+type progressionPoint struct {
+	Matchday int `json:"matchday"`
+	Points   int `json:"points"`
+}
+
+func (h *handler) team(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	team, err := h.q.GetTeam(r.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "team not found")
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load team")
+		return
+	}
+
+	resp := struct {
+		Team        teamDetail         `json:"team"`
+		League      *leagueRef         `json:"league,omitempty"`
+		FDR         []fdrFixture       `json:"fdr"`
+		Progression []progressionPoint `json:"progression"`
+	}{
+		Team: teamDetail{
+			ID: team.ID, Name: team.Name, ShortName: team.ShortName, LogoURL: team.LogoUrl,
+			LeagueID: team.LeagueID, Venue: team.Venue, FormLast5: team.FormLast5,
+		},
+		FDR:         []fdrFixture{},
+		Progression: []progressionPoint{},
+	}
+	if league, err := h.q.GetLeague(r.Context(), team.LeagueID); err == nil {
+		resp.League = &leagueRef{ID: league.ID, Name: league.Name, BroadcastLabel: league.BroadcastLabel}
+	}
+
+	season, _ := h.q.LatestSeason(r.Context(), team.LeagueID)
+	table, _ := h.q.ListStandings(r.Context(), matchesdb.ListStandingsParams{LeagueID: team.LeagueID, Season: season})
+	rankByTeam := make(map[string]int, len(table))
+	for _, row := range table {
+		rankByTeam[row.TeamID] = int(row.Rank)
+	}
+	total := len(table)
+	if total == 0 {
+		total = 20
+	}
+
+	fixtures, err := h.q.NextFixturesByTeam(r.Context(), matchesdb.NextFixturesByTeamParams{HomeTeamID: team.ID, Limit: 5})
+	if err == nil {
+		for _, f := range fixtures {
+			resp.FDR = append(resp.FDR, fdrFixture{
+				MatchID:   f.MatchID,
+				KickoffAt: f.KickoffAt,
+				Opponent: teamRef{
+					ID: f.OpponentID, Name: f.OpponentName, ShortName: f.OpponentShortName, LogoURL: f.OpponentLogoUrl,
+				},
+				Difficulty: difficultyFor(rankByTeam[f.OpponentID], total),
+			})
+		}
+	}
+
+	finished, err := h.q.FinishedMatchesByTeam(r.Context(), matchesdb.FinishedMatchesByTeamParams{HomeTeamID: team.ID, Limit: 38})
+	if err == nil {
+		points := 0
+		for i, m := range finished {
+			switch {
+			case m.HomeScore > m.AwayScore && m.HomeTeamID == team.ID,
+				m.AwayScore > m.HomeScore && m.AwayTeamID == team.ID:
+				points += 3
+			case m.HomeScore == m.AwayScore:
+				points++
+			}
+			resp.Progression = append(resp.Progression, progressionPoint{Matchday: i + 1, Points: points})
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+type radarMetric struct {
+	Metric string  `json:"metric"`
+	Value  float64 `json:"value"`
+}
+
+func (h *handler) player(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	player, err := h.q.GetPlayer(r.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "player not found")
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load player")
+		return
+	}
+
+	stats := parseStats(player.StatsJson)
+	goals := float64(player.Goals)
+	assists := float64(player.Assists)
+	minutes := stats["minutes"]
+	if minutes == 0 {
+		minutes = stats["minutesPlayed"]
+	}
+	per90 := map[string]float64{
+		"goals":           per90(goals, minutes),
+		"assists":         per90(assists, minutes),
+		"shots":           per90(stats["shots"]+stats["totalShots"], minutes),
+		"shots_on_target": per90(stats["shotsOnTarget"], minutes),
+		"key_passes":      per90(stats["keyPasses"], minutes),
+		"tackles":         per90(stats["tackles"], minutes),
+	}
+	resp := struct {
+		Player struct {
+			ID           string `json:"id"`
+			TeamID       string `json:"team_id"`
+			Name         string `json:"name"`
+			Position     string `json:"position"`
+			JerseyNumber int    `json:"jersey_number"`
+			Goals        int    `json:"goals"`
+			Assists      int    `json:"assists"`
+		} `json:"player"`
+		Team  *teamRef           `json:"team,omitempty"`
+		Radar []radarMetric      `json:"radar"`
+		Per90 map[string]float64 `json:"per90"`
+	}{Per90: per90}
+	resp.Player.ID = player.ID
+	resp.Player.TeamID = player.TeamID
+	resp.Player.Name = player.Name
+	resp.Player.Position = player.Position
+	resp.Player.JerseyNumber = int(player.JerseyNumber)
+	resp.Player.Goals = int(player.Goals)
+	resp.Player.Assists = int(player.Assists)
+	resp.Radar = []radarMetric{
+		{Metric: "Goals", Value: goals},
+		{Metric: "Assists", Value: assists},
+		{Metric: "Shots", Value: stats["shots"] + stats["totalShots"]},
+		{Metric: "Key Passes", Value: stats["keyPasses"]},
+		{Metric: "Tackles", Value: stats["tackles"]},
+		{Metric: "Duels Won", Value: stats["duelsWon"]},
+	}
+	if team, err := h.q.GetTeam(r.Context(), player.TeamID); err == nil {
+		resp.Team = &teamRef{ID: team.ID, Name: team.Name, ShortName: team.ShortName, LogoURL: team.LogoUrl}
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+// difficultyFor maps an opponent's league rank to a 1..5 fixture difficulty.
+func difficultyFor(rank, total int) int {
+	if rank <= 0 || total <= 0 {
+		return 3
+	}
+	step := float64(rank-1) / float64(total) * 5
+	d := 5 - int(math.Ceil(step))
+	if d < 1 {
+		d = 1
+	}
+	if d > 5 {
+		d = 5
+	}
+	return d
+}
+
+func per90(value, minutes float64) float64 {
+	if minutes <= 0 {
+		return 0
+	}
+	return math.Round(value*90/minutes*100) / 100
+}
+
+func parseStats(raw []byte) map[string]float64 {
+	out := make(map[string]float64)
+	if len(raw) == 0 {
+		return out
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return out
+	}
+	for k, v := range decoded {
+		switch n := v.(type) {
+		case float64:
+			out[k] = n
+		case int:
+			out[k] = float64(n)
+		case string:
+			if parsed, ok := parseFloat(n); ok {
+				out[k] = parsed
+			}
+		}
+	}
+	return out
+}
+
+func parseFloat(s string) (float64, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
+	if err != nil {
+		return 0, false
+	}
+	return f, true
+}

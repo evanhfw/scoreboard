@@ -1,0 +1,67 @@
+{
+  "header": {
+    "league": {"id": "eng.1", "name": "English Premier League"},
+    "competitions": [
+      {
+        "id": "700001",
+        "date": "2026-01-01T15:00:00Z",
+        "competitors": [
+          {"id": "360", "homeAway": "home", "score": "2", "team": {"id": "360", "displayName": "Manchester United"}},
+          {"id": "359", "homeAway": "away", "score": "1", "team": {"id": "359", "displayName": "Arsenal"}}
+        ]
+      }
+    ]
+  },
+  "boxscore": {
+    "teams": [
+      {
+        "team": {"id": "360", "displayName": "Manchester United"},
+        "statistics": [
+          {"name": "possessionPct", "displayName": "Possession", "value": 55.2, "displayValue": "55.2%"},
+          {"name": "totalShots", "displayName": "Shots", "value": 14, "displayValue": "14"}
+        ]
+      },
+      {
+        "team": {"id": "359", "displayName": "Arsenal"},
+        "statistics": [
+          {"name": "possessionPct", "displayName": "Possession", "value": 44.8, "displayValue": "44.8%"}
+        ]
+      }
+    ]
+  },
+  "keyEvents": [
+    {
+      "id": "ke-1",
+      "text": "Goal! Bruno Fernandes scores from the penalty spot.",
+      "type": {"id": "93", "text": "Goal"},
+      "clock": {"displayValue": "23'", "value": 1380},
+      "team": {"id": "360"},
+      "athletesInvolved": [{"id": "171717", "displayName": "Bruno Fernandes"}],
+      "scoringPlay": true
+    },
+    {
+      "id": "ke-2",
+      "text": "Yellow card for Declan Rice.",
+      "type": {"id": "94", "text": "Yellow Card"},
+      "clock": {"displayValue": "41'", "value": 2460},
+      "team": {"id": "359"},
+      "athletesInvolved": [{"id": "202020", "displayName": "Declan Rice"}],
+      "scoringPlay": false
+    }
+  ],
+  "rosters": [
+    {
+      "team": {"id": "360"},
+      "roster": [
+        {"athlete": {"id": "171717", "displayName": "Bruno Fernandes", "jersey": "8", "position": {"abbreviation": "AM"}, "starter": true}},
+        {"athlete": {"id": "181818", "displayName": "Rasmus Hojlund", "jersey": "9", "position": {"abbreviation": "ST"}, "starter": true}}
+      ]
+    },
+    {
+      "team": {"id": "359"},
+      "roster": [
+        {"athlete": {"id": "202020", "displayName": "Declan Rice", "jersey": "41", "position": {"abbreviation": "CM"}, "starter": true}}
+      ]
+    }
+  ]
+}

@@ -9,13 +9,235 @@ import (
 	"context"
 )
 
-const healthcheckStandings = `-- name: HealthcheckStandings :one
-SELECT 1
+const latestSeason = `-- name: LatestSeason :one
+SELECT COALESCE(MAX(season), '')::text AS season
+FROM standings
+WHERE league_id = $1
 `
 
-func (q *Queries) HealthcheckStandings(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, healthcheckStandings)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+func (q *Queries) LatestSeason(ctx context.Context, leagueID string) (string, error) {
+	row := q.db.QueryRow(ctx, latestSeason, leagueID)
+	var season string
+	err := row.Scan(&season)
+	return season, err
+}
+
+const listStandings = `-- name: ListStandings :many
+SELECT
+    s.league_id, s.season, s.team_id, s.rank, s.played, s.won, s.drawn, s.lost,
+    s.gf, s.ga, s.gd, s.points, s.form,
+    t.name AS team_name, t.short_name AS team_short_name, t.logo_url AS team_logo_url
+FROM standings s
+JOIN teams t ON t.id = s.team_id
+WHERE s.league_id = $1 AND s.season = $2
+ORDER BY s.rank ASC
+`
+
+type ListStandingsParams struct {
+	LeagueID string `json:"league_id"`
+	Season   string `json:"season"`
+}
+
+type ListStandingsRow struct {
+	LeagueID      string `json:"league_id"`
+	Season        string `json:"season"`
+	TeamID        string `json:"team_id"`
+	Rank          int32  `json:"rank"`
+	Played        int32  `json:"played"`
+	Won           int32  `json:"won"`
+	Drawn         int32  `json:"drawn"`
+	Lost          int32  `json:"lost"`
+	Gf            int32  `json:"gf"`
+	Ga            int32  `json:"ga"`
+	Gd            int32  `json:"gd"`
+	Points        int32  `json:"points"`
+	Form          string `json:"form"`
+	TeamName      string `json:"team_name"`
+	TeamShortName string `json:"team_short_name"`
+	TeamLogoUrl   string `json:"team_logo_url"`
+}
+
+func (q *Queries) ListStandings(ctx context.Context, arg ListStandingsParams) ([]ListStandingsRow, error) {
+	rows, err := q.db.Query(ctx, listStandings, arg.LeagueID, arg.Season)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStandingsRow{}
+	for rows.Next() {
+		var i ListStandingsRow
+		if err := rows.Scan(
+			&i.LeagueID,
+			&i.Season,
+			&i.TeamID,
+			&i.Rank,
+			&i.Played,
+			&i.Won,
+			&i.Drawn,
+			&i.Lost,
+			&i.Gf,
+			&i.Ga,
+			&i.Gd,
+			&i.Points,
+			&i.Form,
+			&i.TeamName,
+			&i.TeamShortName,
+			&i.TeamLogoUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topAssists = `-- name: TopAssists :many
+SELECT p.id AS player_id, p.name AS player_name, p.team_id, t.name AS team_name, p.assists AS value
+FROM players p
+JOIN teams t ON t.id = p.team_id
+WHERE t.league_id = $1 AND p.assists > 0
+ORDER BY p.assists DESC, p.name ASC
+LIMIT $2
+`
+
+type TopAssistsParams struct {
+	LeagueID string `json:"league_id"`
+	Limit    int32  `json:"limit"`
+}
+
+type TopAssistsRow struct {
+	PlayerID   string `json:"player_id"`
+	PlayerName string `json:"player_name"`
+	TeamID     string `json:"team_id"`
+	TeamName   string `json:"team_name"`
+	Value      int32  `json:"value"`
+}
+
+func (q *Queries) TopAssists(ctx context.Context, arg TopAssistsParams) ([]TopAssistsRow, error) {
+	rows, err := q.db.Query(ctx, topAssists, arg.LeagueID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TopAssistsRow{}
+	for rows.Next() {
+		var i TopAssistsRow
+		if err := rows.Scan(
+			&i.PlayerID,
+			&i.PlayerName,
+			&i.TeamID,
+			&i.TeamName,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topScorers = `-- name: TopScorers :many
+SELECT p.id AS player_id, p.name AS player_name, p.team_id, t.name AS team_name, p.goals AS value
+FROM players p
+JOIN teams t ON t.id = p.team_id
+WHERE t.league_id = $1 AND p.goals > 0
+ORDER BY p.goals DESC, p.name ASC
+LIMIT $2
+`
+
+type TopScorersParams struct {
+	LeagueID string `json:"league_id"`
+	Limit    int32  `json:"limit"`
+}
+
+type TopScorersRow struct {
+	PlayerID   string `json:"player_id"`
+	PlayerName string `json:"player_name"`
+	TeamID     string `json:"team_id"`
+	TeamName   string `json:"team_name"`
+	Value      int32  `json:"value"`
+}
+
+func (q *Queries) TopScorers(ctx context.Context, arg TopScorersParams) ([]TopScorersRow, error) {
+	rows, err := q.db.Query(ctx, topScorers, arg.LeagueID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TopScorersRow{}
+	for rows.Next() {
+		var i TopScorersRow
+		if err := rows.Scan(
+			&i.PlayerID,
+			&i.PlayerName,
+			&i.TeamID,
+			&i.TeamName,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertStanding = `-- name: UpsertStanding :exec
+INSERT INTO standings (league_id, season, team_id, rank, played, won, drawn, lost, gf, ga, gd, points, form)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+ON CONFLICT (league_id, season, team_id) DO UPDATE SET
+    rank = EXCLUDED.rank,
+    played = EXCLUDED.played,
+    won = EXCLUDED.won,
+    drawn = EXCLUDED.drawn,
+    lost = EXCLUDED.lost,
+    gf = EXCLUDED.gf,
+    ga = EXCLUDED.ga,
+    gd = EXCLUDED.gd,
+    points = EXCLUDED.points,
+    form = EXCLUDED.form,
+    updated_at = NOW()
+`
+
+type UpsertStandingParams struct {
+	LeagueID string `json:"league_id"`
+	Season   string `json:"season"`
+	TeamID   string `json:"team_id"`
+	Rank     int32  `json:"rank"`
+	Played   int32  `json:"played"`
+	Won      int32  `json:"won"`
+	Drawn    int32  `json:"drawn"`
+	Lost     int32  `json:"lost"`
+	Gf       int32  `json:"gf"`
+	Ga       int32  `json:"ga"`
+	Gd       int32  `json:"gd"`
+	Points   int32  `json:"points"`
+	Form     string `json:"form"`
+}
+
+func (q *Queries) UpsertStanding(ctx context.Context, arg UpsertStandingParams) error {
+	_, err := q.db.Exec(ctx, upsertStanding,
+		arg.LeagueID,
+		arg.Season,
+		arg.TeamID,
+		arg.Rank,
+		arg.Played,
+		arg.Won,
+		arg.Drawn,
+		arg.Lost,
+		arg.Gf,
+		arg.Ga,
+		arg.Gd,
+		arg.Points,
+		arg.Form,
+	)
+	return err
 }

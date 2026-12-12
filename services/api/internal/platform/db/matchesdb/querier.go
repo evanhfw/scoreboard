@@ -9,8 +9,28 @@ import (
 )
 
 type Querier interface {
-	Healthcheck(ctx context.Context) (int32, error)
-	HealthcheckStandings(ctx context.Context) (int32, error)
+	FinishedMatchesByTeam(ctx context.Context, arg FinishedMatchesByTeamParams) ([]FinishedMatchesByTeamRow, error)
+	GetLeague(ctx context.Context, id string) (GetLeagueRow, error)
+	GetMatch(ctx context.Context, id string) (GetMatchRow, error)
+	GetPlayer(ctx context.Context, id string) (GetPlayerRow, error)
+	GetTeam(ctx context.Context, id string) (GetTeamRow, error)
+	LatestSeason(ctx context.Context, leagueID string) (string, error)
+	ListMatchEvents(ctx context.Context, matchID string) ([]ListMatchEventsRow, error)
+	ListMatches(ctx context.Context, arg ListMatchesParams) ([]ListMatchesRow, error)
+	ListStandings(ctx context.Context, arg ListStandingsParams) ([]ListStandingsRow, error)
+	NextFixturesByTeam(ctx context.Context, arg NextFixturesByTeamParams) ([]NextFixturesByTeamRow, error)
+	SearchMatches(ctx context.Context, arg SearchMatchesParams) ([]SearchMatchesRow, error)
+	SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([]SearchPlayersRow, error)
+	SearchTeams(ctx context.Context, arg SearchTeamsParams) ([]SearchTeamsRow, error)
+	TopAssists(ctx context.Context, arg TopAssistsParams) ([]TopAssistsRow, error)
+	TopScorers(ctx context.Context, arg TopScorersParams) ([]TopScorersRow, error)
+	UpdateMatchDetails(ctx context.Context, arg UpdateMatchDetailsParams) error
+	UpsertLeague(ctx context.Context, arg UpsertLeagueParams) error
+	UpsertMatch(ctx context.Context, arg UpsertMatchParams) error
+	UpsertMatchEvent(ctx context.Context, arg UpsertMatchEventParams) error
+	UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) error
+	UpsertStanding(ctx context.Context, arg UpsertStandingParams) error
+	UpsertTeam(ctx context.Context, arg UpsertTeamParams) error
 }
 
 var _ Querier = (*Queries)(nil)

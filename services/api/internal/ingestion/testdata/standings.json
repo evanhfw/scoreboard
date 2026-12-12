@@ -1,0 +1,41 @@
+{
+  "season": {"year": 2025},
+  "children": [
+    {
+      "standings": {
+        "entries": [
+          {
+            "team": {"id": "360", "displayName": "Manchester United"},
+            "stats": [
+              {"name": "rank", "value": 1, "displayValue": "1"},
+              {"name": "gamesPlayed", "value": 20, "displayValue": "20"},
+              {"name": "wins", "value": 14, "displayValue": "14"},
+              {"name": "ties", "value": 4, "displayValue": "4"},
+              {"name": "losses", "value": 2, "displayValue": "2"},
+              {"name": "pointsFor", "value": 42, "displayValue": "42"},
+              {"name": "pointsAgainst", "value": 18, "displayValue": "18"},
+              {"name": "pointDifferential", "value": 24, "displayValue": "+24"},
+              {"name": "points", "value": 46, "displayValue": "46"},
+              {"name": "form", "displayValue": "W,W,D,L,W"}
+            ]
+          },
+          {
+            "team": {"id": "359", "displayName": "Arsenal"},
+            "stats": [
+              {"name": "rank", "value": 2, "displayValue": "2"},
+              {"name": "gamesPlayed", "value": 20, "displayValue": "20"},
+              {"name": "wins", "value": 13, "displayValue": "13"},
+              {"name": "ties", "value": 5, "displayValue": "5"},
+              {"name": "losses", "value": 2, "displayValue": "2"},
+              {"name": "pointsFor", "value": 38, "displayValue": "38"},
+              {"name": "pointsAgainst", "value": 20, "displayValue": "20"},
+              {"name": "pointDifferential", "value": 18, "displayValue": "+18"},
+              {"name": "points", "value": 44, "displayValue": "44"},
+              {"name": "form", "displayValue": "L,W,W,D,D"}
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

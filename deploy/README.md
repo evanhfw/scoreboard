@@ -1,4 +1,4 @@
-# PitchPulse — tailnet deploy (z6)
+# PitchPulse — tailnet deploy
 
 Runs the stock images already built on this host; TLS and tailnet-only access
 come from `tailscale serve`, so no host ports 80/443 and no DNS change.
@@ -10,7 +10,8 @@ docker compose up -d
 tailscale serve --bg --https=8453 http://127.0.0.1:8453
 ```
 
-Open https://z6.afrino-hake.ts.net:8453. Only tailnet clients can connect.
+Open `https://<host>.<tailnet>.ts.net:8453` (your tailnet name). Only tailnet
+clients can connect.
 
 Update after rebuilding images:
 

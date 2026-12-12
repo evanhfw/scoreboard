@@ -135,7 +135,7 @@ func getJSON(ctx context.Context, client *http.Client, url string, dst any) erro
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("oauth profile request failed: %s", res.Status)
 	}

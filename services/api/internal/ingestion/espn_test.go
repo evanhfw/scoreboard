@@ -151,3 +151,19 @@ func TestParseESPNTimeAllowsMissingSeconds(t *testing.T) {
 		t.Fatal("invalid input must return zero time")
 	}
 }
+
+func TestESPNHTTPClientProxy(t *testing.T) {
+	client, err := espnHTTPClient("")
+	if err != nil || client != nil {
+		t.Fatalf("empty proxy = (%v, %v), want (nil, nil)", client, err)
+	}
+	client, err = espnHTTPClient("http://127.0.0.1:3128")
+	if err != nil || client == nil || client.Transport == nil {
+		t.Fatalf("valid proxy = (%v, %v)", client, err)
+	}
+	for _, bad := range []string{"http://", "127.0.0.1:3128", "::"} {
+		if _, err := espnHTTPClient(bad); err == nil {
+			t.Fatalf("proxy %q must be rejected", bad)
+		}
+	}
+}

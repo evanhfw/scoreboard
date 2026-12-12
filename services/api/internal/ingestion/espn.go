@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,22 @@ func NewESPNProvider(baseURL, broadcastsPath string, client *http.Client) (*ESPN
 		HTTPClient: client,
 		leagues:    defaultLeagues(broadcasts),
 		broadcasts: broadcasts,
+	}, nil
+}
+
+// espnHTTPClient returns nil (default client) unless an egress proxy is
+// configured, e.g. for hosts whose IP range ESPN rejects.
+func espnHTTPClient(proxyURL string) (*http.Client, error) {
+	if proxyURL == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(proxyURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("ingestion: invalid ESPN_PROXY_URL %q", proxyURL)
+	}
+	return &http.Client{
+		Timeout:   15 * time.Second,
+		Transport: &http.Transport{Proxy: http.ProxyURL(u)},
 	}, nil
 }
 
@@ -130,7 +147,7 @@ func (p *ESPNProvider) FetchMatchSummary(ctx context.Context, leagueID, matchID 
 
 	lineups := map[string][]map[string]any{"home": {}, "away": {}}
 	for _, roster := range payload.Rosters {
-		side := "home"
+		var side string
 		switch roster.Team.ID {
 		case details.HomeTeamID:
 			side = "home"
@@ -321,7 +338,7 @@ func (p *ESPNProvider) getJSON(ctx context.Context, url string, dst any) error {
 	if err != nil {
 		return fmt.Errorf("espn request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("espn %s: status %d", url, resp.StatusCode)
 	}

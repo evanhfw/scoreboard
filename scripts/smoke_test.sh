@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# PitchPulse end-to-end smoke test through Caddy.
+# PitchPulse end-to-end smoke test through Next.js (same-origin /api rewrite).
 # Requires: docker compose, curl, jq. Run from repo root (script cd's there).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-BASE_URL="${BASE_URL:-https://localhost}"
+BASE_URL="${BASE_URL:-http://localhost:13000}"
 JAR="$(mktemp)"
 TMP="$(mktemp -d)"
 trap 'rm -f "$JAR"; rm -rf "$TMP"' EXIT
 
 say() { printf '\n\033[1;32m== %s\033[0m\n' "$*"; }
-fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; docker compose ps; docker compose logs --tail=60 api web caddy >&2 || true; exit 1; }
+fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; docker compose ps; docker compose logs --tail=60 api web >&2 || true; exit 1; }
 curl_() { curl -ksS --connect-timeout 5 "$@"; }
 
 say "docker compose up -d --build"
@@ -56,7 +56,7 @@ else
   curl_ -f "$BASE_URL/api/v1/matches/$MATCH_ID/ics" -o "$TMP/match.ics" || fail "ics failed"
   grep -q 'BEGIN:VCALENDAR' "$TMP/match.ics" || fail "invalid ics"
 
-  say "SSE /api/v1/stream/matches via Caddy (expect stream headers)"
+  say "SSE /api/v1/stream/matches via Next.js (expect stream headers)"
   set +e
   curl_ -N --max-time 4 -D "$TMP/sse.headers" "$BASE_URL/api/v1/stream/matches?ids=$MATCH_ID" -o "$TMP/sse.body"
   set -e

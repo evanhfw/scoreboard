@@ -52,6 +52,8 @@ services:
     image: football-superapps-web:latest
     pull_policy: never
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8453:3000"
     environment:
       NODE_ENV: production
       NEXT_PUBLIC_APP_URL: ${APP_URL}
@@ -60,19 +62,6 @@ services:
     depends_on:
       - api
 
-  edge:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8453:80"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-    depends_on:
-      - api
-      - web
-
 volumes:
   pg_data:
   redis_data:
-  caddy_data:

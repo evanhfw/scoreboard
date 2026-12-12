@@ -1,0 +1,31 @@
+{
+  "team": {"id": "360", "displayName": "Manchester United"},
+  "athletes": [
+    {
+      "id": "171717",
+      "displayName": "Bruno Fernandes",
+      "fullName": "Bruno Miguel Borges Fernandes",
+      "jersey": "8",
+      "position": {"abbreviation": "AM"},
+      "stats": [
+        {"name": "goals", "value": 9},
+        {"name": "assists", "value": 7},
+        {"name": "minutes", "value": 1710},
+        {"name": "shotsOnTarget", "value": 24},
+        {"name": "keyPasses", "value": 41},
+        {"name": "tackles", "value": 33}
+      ]
+    },
+    {
+      "id": "181818",
+      "displayName": "Rasmus Hojlund",
+      "jersey": "9",
+      "position": {"abbreviation": "ST"},
+      "stats": [
+        {"name": "goals", "value": 11},
+        {"name": "assists", "value": 2},
+        {"name": "minutes", "value": 1260}
+      ]
+    }
+  ]
+}

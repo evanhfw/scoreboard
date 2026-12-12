@@ -7,15 +7,795 @@ package matchesdb
 
 import (
 	"context"
+	"time"
 )
 
-const healthcheck = `-- name: Healthcheck :one
-SELECT 1
+const finishedMatchesByTeam = `-- name: FinishedMatchesByTeam :many
+SELECT id, home_team_id, away_team_id, home_score, away_score, kickoff_at
+FROM matches
+WHERE (home_team_id = $1 OR away_team_id = $1)
+  AND status = 'FINISHED'
+ORDER BY kickoff_at ASC
+LIMIT $2
 `
 
-func (q *Queries) Healthcheck(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, healthcheck)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type FinishedMatchesByTeamParams struct {
+	HomeTeamID string `json:"home_team_id"`
+	Limit      int32  `json:"limit"`
+}
+
+type FinishedMatchesByTeamRow struct {
+	ID         string    `json:"id"`
+	HomeTeamID string    `json:"home_team_id"`
+	AwayTeamID string    `json:"away_team_id"`
+	HomeScore  int32     `json:"home_score"`
+	AwayScore  int32     `json:"away_score"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+}
+
+func (q *Queries) FinishedMatchesByTeam(ctx context.Context, arg FinishedMatchesByTeamParams) ([]FinishedMatchesByTeamRow, error) {
+	rows, err := q.db.Query(ctx, finishedMatchesByTeam, arg.HomeTeamID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FinishedMatchesByTeamRow{}
+	for rows.Next() {
+		var i FinishedMatchesByTeamRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HomeTeamID,
+			&i.AwayTeamID,
+			&i.HomeScore,
+			&i.AwayScore,
+			&i.KickoffAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getLeague = `-- name: GetLeague :one
+SELECT id, name, country, logo_url, broadcast_label
+FROM leagues
+WHERE id = $1
+`
+
+type GetLeagueRow struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Country        string `json:"country"`
+	LogoUrl        string `json:"logo_url"`
+	BroadcastLabel string `json:"broadcast_label"`
+}
+
+func (q *Queries) GetLeague(ctx context.Context, id string) (GetLeagueRow, error) {
+	row := q.db.QueryRow(ctx, getLeague, id)
+	var i GetLeagueRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Country,
+		&i.LogoUrl,
+		&i.BroadcastLabel,
+	)
+	return i, err
+}
+
+const getMatch = `-- name: GetMatch :one
+SELECT
+    m.id, m.league_id, m.home_team_id, m.away_team_id, m.kickoff_at, m.status, m.minute,
+    m.home_score, m.away_score, m.stadium, m.referee, m.is_big_match,
+    m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
+    h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
+    a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
+    l.name AS league_name, l.broadcast_label
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+JOIN leagues l ON l.id = m.league_id
+WHERE m.id = $1
+`
+
+type GetMatchRow struct {
+	ID             string    `json:"id"`
+	LeagueID       string    `json:"league_id"`
+	HomeTeamID     string    `json:"home_team_id"`
+	AwayTeamID     string    `json:"away_team_id"`
+	KickoffAt      time.Time `json:"kickoff_at"`
+	Status         string    `json:"status"`
+	Minute         string    `json:"minute"`
+	HomeScore      int32     `json:"home_score"`
+	AwayScore      int32     `json:"away_score"`
+	Stadium        string    `json:"stadium"`
+	Referee        string    `json:"referee"`
+	IsBigMatch     bool      `json:"is_big_match"`
+	StatsJson      []byte    `json:"stats_json"`
+	LineupsJson    []byte    `json:"lineups_json"`
+	MomentumJson   []byte    `json:"momentum_json"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	HomeName       string    `json:"home_name"`
+	HomeShortName  string    `json:"home_short_name"`
+	HomeLogoUrl    string    `json:"home_logo_url"`
+	AwayName       string    `json:"away_name"`
+	AwayShortName  string    `json:"away_short_name"`
+	AwayLogoUrl    string    `json:"away_logo_url"`
+	LeagueName     string    `json:"league_name"`
+	BroadcastLabel string    `json:"broadcast_label"`
+}
+
+func (q *Queries) GetMatch(ctx context.Context, id string) (GetMatchRow, error) {
+	row := q.db.QueryRow(ctx, getMatch, id)
+	var i GetMatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.LeagueID,
+		&i.HomeTeamID,
+		&i.AwayTeamID,
+		&i.KickoffAt,
+		&i.Status,
+		&i.Minute,
+		&i.HomeScore,
+		&i.AwayScore,
+		&i.Stadium,
+		&i.Referee,
+		&i.IsBigMatch,
+		&i.StatsJson,
+		&i.LineupsJson,
+		&i.MomentumJson,
+		&i.UpdatedAt,
+		&i.HomeName,
+		&i.HomeShortName,
+		&i.HomeLogoUrl,
+		&i.AwayName,
+		&i.AwayShortName,
+		&i.AwayLogoUrl,
+		&i.LeagueName,
+		&i.BroadcastLabel,
+	)
+	return i, err
+}
+
+const getPlayer = `-- name: GetPlayer :one
+SELECT id, team_id, name, position, jersey_number, goals, assists, stats_json
+FROM players
+WHERE id = $1
+`
+
+type GetPlayerRow struct {
+	ID           string `json:"id"`
+	TeamID       string `json:"team_id"`
+	Name         string `json:"name"`
+	Position     string `json:"position"`
+	JerseyNumber int32  `json:"jersey_number"`
+	Goals        int32  `json:"goals"`
+	Assists      int32  `json:"assists"`
+	StatsJson    []byte `json:"stats_json"`
+}
+
+func (q *Queries) GetPlayer(ctx context.Context, id string) (GetPlayerRow, error) {
+	row := q.db.QueryRow(ctx, getPlayer, id)
+	var i GetPlayerRow
+	err := row.Scan(
+		&i.ID,
+		&i.TeamID,
+		&i.Name,
+		&i.Position,
+		&i.JerseyNumber,
+		&i.Goals,
+		&i.Assists,
+		&i.StatsJson,
+	)
+	return i, err
+}
+
+const getTeam = `-- name: GetTeam :one
+SELECT id, league_id, name, short_name, logo_url, venue, form_last5
+FROM teams
+WHERE id = $1
+`
+
+type GetTeamRow struct {
+	ID        string `json:"id"`
+	LeagueID  string `json:"league_id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	LogoUrl   string `json:"logo_url"`
+	Venue     string `json:"venue"`
+	FormLast5 string `json:"form_last5"`
+}
+
+func (q *Queries) GetTeam(ctx context.Context, id string) (GetTeamRow, error) {
+	row := q.db.QueryRow(ctx, getTeam, id)
+	var i GetTeamRow
+	err := row.Scan(
+		&i.ID,
+		&i.LeagueID,
+		&i.Name,
+		&i.ShortName,
+		&i.LogoUrl,
+		&i.Venue,
+		&i.FormLast5,
+	)
+	return i, err
+}
+
+const listMatchEvents = `-- name: ListMatchEvents :many
+SELECT id, match_id, minute, event_type, side, player_id, player_name, detail
+FROM match_events
+WHERE match_id = $1
+ORDER BY created_at ASC, id ASC
+`
+
+type ListMatchEventsRow struct {
+	ID         string `json:"id"`
+	MatchID    string `json:"match_id"`
+	Minute     string `json:"minute"`
+	EventType  string `json:"event_type"`
+	Side       string `json:"side"`
+	PlayerID   string `json:"player_id"`
+	PlayerName string `json:"player_name"`
+	Detail     string `json:"detail"`
+}
+
+func (q *Queries) ListMatchEvents(ctx context.Context, matchID string) ([]ListMatchEventsRow, error) {
+	rows, err := q.db.Query(ctx, listMatchEvents, matchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMatchEventsRow{}
+	for rows.Next() {
+		var i ListMatchEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MatchID,
+			&i.Minute,
+			&i.EventType,
+			&i.Side,
+			&i.PlayerID,
+			&i.PlayerName,
+			&i.Detail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMatches = `-- name: ListMatches :many
+SELECT
+    m.id, m.league_id, m.home_team_id, m.away_team_id, m.kickoff_at, m.status, m.minute,
+    m.home_score, m.away_score, m.stadium, m.referee, m.is_big_match,
+    m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
+    h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
+    a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
+    l.name AS league_name, l.broadcast_label
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+JOIN leagues l ON l.id = m.league_id
+WHERE m.kickoff_at >= $1
+  AND m.kickoff_at < $2
+  AND ($3::text = '' OR m.league_id = $3::text)
+  AND ($4::text = '' OR m.status = $4::text)
+ORDER BY m.kickoff_at ASC
+`
+
+type ListMatchesParams struct {
+	KickoffAt   time.Time `json:"kickoff_at"`
+	KickoffAt_2 time.Time `json:"kickoff_at_2"`
+	Column3     string    `json:"column_3"`
+	Column4     string    `json:"column_4"`
+}
+
+type ListMatchesRow struct {
+	ID             string    `json:"id"`
+	LeagueID       string    `json:"league_id"`
+	HomeTeamID     string    `json:"home_team_id"`
+	AwayTeamID     string    `json:"away_team_id"`
+	KickoffAt      time.Time `json:"kickoff_at"`
+	Status         string    `json:"status"`
+	Minute         string    `json:"minute"`
+	HomeScore      int32     `json:"home_score"`
+	AwayScore      int32     `json:"away_score"`
+	Stadium        string    `json:"stadium"`
+	Referee        string    `json:"referee"`
+	IsBigMatch     bool      `json:"is_big_match"`
+	StatsJson      []byte    `json:"stats_json"`
+	LineupsJson    []byte    `json:"lineups_json"`
+	MomentumJson   []byte    `json:"momentum_json"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	HomeName       string    `json:"home_name"`
+	HomeShortName  string    `json:"home_short_name"`
+	HomeLogoUrl    string    `json:"home_logo_url"`
+	AwayName       string    `json:"away_name"`
+	AwayShortName  string    `json:"away_short_name"`
+	AwayLogoUrl    string    `json:"away_logo_url"`
+	LeagueName     string    `json:"league_name"`
+	BroadcastLabel string    `json:"broadcast_label"`
+}
+
+func (q *Queries) ListMatches(ctx context.Context, arg ListMatchesParams) ([]ListMatchesRow, error) {
+	rows, err := q.db.Query(ctx, listMatches,
+		arg.KickoffAt,
+		arg.KickoffAt_2,
+		arg.Column3,
+		arg.Column4,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMatchesRow{}
+	for rows.Next() {
+		var i ListMatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LeagueID,
+			&i.HomeTeamID,
+			&i.AwayTeamID,
+			&i.KickoffAt,
+			&i.Status,
+			&i.Minute,
+			&i.HomeScore,
+			&i.AwayScore,
+			&i.Stadium,
+			&i.Referee,
+			&i.IsBigMatch,
+			&i.StatsJson,
+			&i.LineupsJson,
+			&i.MomentumJson,
+			&i.UpdatedAt,
+			&i.HomeName,
+			&i.HomeShortName,
+			&i.HomeLogoUrl,
+			&i.AwayName,
+			&i.AwayShortName,
+			&i.AwayLogoUrl,
+			&i.LeagueName,
+			&i.BroadcastLabel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nextFixturesByTeam = `-- name: NextFixturesByTeam :many
+SELECT
+    m.id AS match_id, m.kickoff_at,
+    CASE WHEN m.home_team_id = $1 THEN m.away_team_id ELSE m.home_team_id END::text AS opponent_id,
+    CASE WHEN m.home_team_id = $1 THEN a.name ELSE h.name END::text AS opponent_name,
+    CASE WHEN m.home_team_id = $1 THEN a.short_name ELSE h.short_name END::text AS opponent_short_name,
+    CASE WHEN m.home_team_id = $1 THEN a.logo_url ELSE h.logo_url END::text AS opponent_logo_url
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE (m.home_team_id = $1 OR m.away_team_id = $1)
+  AND m.status = 'UPCOMING'
+  AND m.kickoff_at >= NOW()
+ORDER BY m.kickoff_at ASC
+LIMIT $2
+`
+
+type NextFixturesByTeamParams struct {
+	HomeTeamID string `json:"home_team_id"`
+	Limit      int32  `json:"limit"`
+}
+
+type NextFixturesByTeamRow struct {
+	MatchID           string    `json:"match_id"`
+	KickoffAt         time.Time `json:"kickoff_at"`
+	OpponentID        string    `json:"opponent_id"`
+	OpponentName      string    `json:"opponent_name"`
+	OpponentShortName string    `json:"opponent_short_name"`
+	OpponentLogoUrl   string    `json:"opponent_logo_url"`
+}
+
+func (q *Queries) NextFixturesByTeam(ctx context.Context, arg NextFixturesByTeamParams) ([]NextFixturesByTeamRow, error) {
+	rows, err := q.db.Query(ctx, nextFixturesByTeam, arg.HomeTeamID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NextFixturesByTeamRow{}
+	for rows.Next() {
+		var i NextFixturesByTeamRow
+		if err := rows.Scan(
+			&i.MatchID,
+			&i.KickoffAt,
+			&i.OpponentID,
+			&i.OpponentName,
+			&i.OpponentShortName,
+			&i.OpponentLogoUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchMatches = `-- name: SearchMatches :many
+SELECT
+    m.id, m.kickoff_at, m.status,
+    h.name AS home_name, a.name AS away_name,
+    l.name AS league_name
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+JOIN leagues l ON l.id = m.league_id
+WHERE h.name ILIKE '%' || $1::text || '%'
+   OR a.name ILIKE '%' || $1::text || '%'
+   OR h.short_name ILIKE '%' || $1::text || '%'
+   OR a.short_name ILIKE '%' || $1::text || '%'
+ORDER BY m.kickoff_at DESC
+LIMIT $2
+`
+
+type SearchMatchesParams struct {
+	Column1 string `json:"column_1"`
+	Limit   int32  `json:"limit"`
+}
+
+type SearchMatchesRow struct {
+	ID         string    `json:"id"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+	Status     string    `json:"status"`
+	HomeName   string    `json:"home_name"`
+	AwayName   string    `json:"away_name"`
+	LeagueName string    `json:"league_name"`
+}
+
+func (q *Queries) SearchMatches(ctx context.Context, arg SearchMatchesParams) ([]SearchMatchesRow, error) {
+	rows, err := q.db.Query(ctx, searchMatches, arg.Column1, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchMatchesRow{}
+	for rows.Next() {
+		var i SearchMatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KickoffAt,
+			&i.Status,
+			&i.HomeName,
+			&i.AwayName,
+			&i.LeagueName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchPlayers = `-- name: SearchPlayers :many
+SELECT p.id, p.name, p.team_id, t.name AS team_name
+FROM players p
+JOIN teams t ON t.id = p.team_id
+WHERE p.name ILIKE '%' || $1::text || '%'
+ORDER BY p.name ASC
+LIMIT $2
+`
+
+type SearchPlayersParams struct {
+	Column1 string `json:"column_1"`
+	Limit   int32  `json:"limit"`
+}
+
+type SearchPlayersRow struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	TeamID   string `json:"team_id"`
+	TeamName string `json:"team_name"`
+}
+
+func (q *Queries) SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([]SearchPlayersRow, error) {
+	rows, err := q.db.Query(ctx, searchPlayers, arg.Column1, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchPlayersRow{}
+	for rows.Next() {
+		var i SearchPlayersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TeamID,
+			&i.TeamName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchTeams = `-- name: SearchTeams :many
+SELECT id, name, short_name, logo_url, league_id
+FROM teams
+WHERE name ILIKE '%' || $1::text || '%' OR short_name ILIKE '%' || $1::text || '%'
+ORDER BY name ASC
+LIMIT $2
+`
+
+type SearchTeamsParams struct {
+	Column1 string `json:"column_1"`
+	Limit   int32  `json:"limit"`
+}
+
+type SearchTeamsRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	LogoUrl   string `json:"logo_url"`
+	LeagueID  string `json:"league_id"`
+}
+
+func (q *Queries) SearchTeams(ctx context.Context, arg SearchTeamsParams) ([]SearchTeamsRow, error) {
+	rows, err := q.db.Query(ctx, searchTeams, arg.Column1, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchTeamsRow{}
+	for rows.Next() {
+		var i SearchTeamsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ShortName,
+			&i.LogoUrl,
+			&i.LeagueID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateMatchDetails = `-- name: UpdateMatchDetails :exec
+UPDATE matches
+SET stats_json = $2, lineups_json = $3, momentum_json = $4, updated_at = NOW()
+WHERE id = $1
+`
+
+type UpdateMatchDetailsParams struct {
+	ID           string `json:"id"`
+	StatsJson    []byte `json:"stats_json"`
+	LineupsJson  []byte `json:"lineups_json"`
+	MomentumJson []byte `json:"momentum_json"`
+}
+
+func (q *Queries) UpdateMatchDetails(ctx context.Context, arg UpdateMatchDetailsParams) error {
+	_, err := q.db.Exec(ctx, updateMatchDetails,
+		arg.ID,
+		arg.StatsJson,
+		arg.LineupsJson,
+		arg.MomentumJson,
+	)
+	return err
+}
+
+const upsertLeague = `-- name: UpsertLeague :exec
+INSERT INTO leagues (id, name, country, logo_url, broadcast_label)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    country = EXCLUDED.country,
+    logo_url = EXCLUDED.logo_url,
+    broadcast_label = EXCLUDED.broadcast_label,
+    updated_at = NOW()
+`
+
+type UpsertLeagueParams struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Country        string `json:"country"`
+	LogoUrl        string `json:"logo_url"`
+	BroadcastLabel string `json:"broadcast_label"`
+}
+
+func (q *Queries) UpsertLeague(ctx context.Context, arg UpsertLeagueParams) error {
+	_, err := q.db.Exec(ctx, upsertLeague,
+		arg.ID,
+		arg.Name,
+		arg.Country,
+		arg.LogoUrl,
+		arg.BroadcastLabel,
+	)
+	return err
+}
+
+const upsertMatch = `-- name: UpsertMatch :exec
+INSERT INTO matches (id, league_id, home_team_id, away_team_id, kickoff_at, status, minute, home_score, away_score, stadium, referee, is_big_match)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+ON CONFLICT (id) DO UPDATE SET
+    league_id = EXCLUDED.league_id,
+    home_team_id = EXCLUDED.home_team_id,
+    away_team_id = EXCLUDED.away_team_id,
+    kickoff_at = EXCLUDED.kickoff_at,
+    status = EXCLUDED.status,
+    minute = EXCLUDED.minute,
+    home_score = EXCLUDED.home_score,
+    away_score = EXCLUDED.away_score,
+    stadium = EXCLUDED.stadium,
+    referee = EXCLUDED.referee,
+    is_big_match = EXCLUDED.is_big_match,
+    updated_at = NOW()
+`
+
+type UpsertMatchParams struct {
+	ID         string    `json:"id"`
+	LeagueID   string    `json:"league_id"`
+	HomeTeamID string    `json:"home_team_id"`
+	AwayTeamID string    `json:"away_team_id"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+	Status     string    `json:"status"`
+	Minute     string    `json:"minute"`
+	HomeScore  int32     `json:"home_score"`
+	AwayScore  int32     `json:"away_score"`
+	Stadium    string    `json:"stadium"`
+	Referee    string    `json:"referee"`
+	IsBigMatch bool      `json:"is_big_match"`
+}
+
+func (q *Queries) UpsertMatch(ctx context.Context, arg UpsertMatchParams) error {
+	_, err := q.db.Exec(ctx, upsertMatch,
+		arg.ID,
+		arg.LeagueID,
+		arg.HomeTeamID,
+		arg.AwayTeamID,
+		arg.KickoffAt,
+		arg.Status,
+		arg.Minute,
+		arg.HomeScore,
+		arg.AwayScore,
+		arg.Stadium,
+		arg.Referee,
+		arg.IsBigMatch,
+	)
+	return err
+}
+
+const upsertMatchEvent = `-- name: UpsertMatchEvent :exec
+INSERT INTO match_events (id, match_id, minute, event_type, side, player_id, player_name, detail)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (id) DO UPDATE SET
+    minute = EXCLUDED.minute,
+    event_type = EXCLUDED.event_type,
+    side = EXCLUDED.side,
+    player_id = EXCLUDED.player_id,
+    player_name = EXCLUDED.player_name,
+    detail = EXCLUDED.detail
+`
+
+type UpsertMatchEventParams struct {
+	ID         string `json:"id"`
+	MatchID    string `json:"match_id"`
+	Minute     string `json:"minute"`
+	EventType  string `json:"event_type"`
+	Side       string `json:"side"`
+	PlayerID   string `json:"player_id"`
+	PlayerName string `json:"player_name"`
+	Detail     string `json:"detail"`
+}
+
+func (q *Queries) UpsertMatchEvent(ctx context.Context, arg UpsertMatchEventParams) error {
+	_, err := q.db.Exec(ctx, upsertMatchEvent,
+		arg.ID,
+		arg.MatchID,
+		arg.Minute,
+		arg.EventType,
+		arg.Side,
+		arg.PlayerID,
+		arg.PlayerName,
+		arg.Detail,
+	)
+	return err
+}
+
+const upsertPlayer = `-- name: UpsertPlayer :exec
+INSERT INTO players (id, team_id, name, position, jersey_number, goals, assists, stats_json)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (id) DO UPDATE SET
+    team_id = EXCLUDED.team_id,
+    name = EXCLUDED.name,
+    position = EXCLUDED.position,
+    jersey_number = EXCLUDED.jersey_number,
+    goals = EXCLUDED.goals,
+    assists = EXCLUDED.assists,
+    stats_json = EXCLUDED.stats_json,
+    updated_at = NOW()
+`
+
+type UpsertPlayerParams struct {
+	ID           string `json:"id"`
+	TeamID       string `json:"team_id"`
+	Name         string `json:"name"`
+	Position     string `json:"position"`
+	JerseyNumber int32  `json:"jersey_number"`
+	Goals        int32  `json:"goals"`
+	Assists      int32  `json:"assists"`
+	StatsJson    []byte `json:"stats_json"`
+}
+
+func (q *Queries) UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) error {
+	_, err := q.db.Exec(ctx, upsertPlayer,
+		arg.ID,
+		arg.TeamID,
+		arg.Name,
+		arg.Position,
+		arg.JerseyNumber,
+		arg.Goals,
+		arg.Assists,
+		arg.StatsJson,
+	)
+	return err
+}
+
+const upsertTeam = `-- name: UpsertTeam :exec
+INSERT INTO teams (id, league_id, name, short_name, logo_url, venue, form_last5)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (id) DO UPDATE SET
+    league_id = EXCLUDED.league_id,
+    name = EXCLUDED.name,
+    short_name = EXCLUDED.short_name,
+    logo_url = EXCLUDED.logo_url,
+    venue = EXCLUDED.venue,
+    form_last5 = EXCLUDED.form_last5,
+    updated_at = NOW()
+`
+
+type UpsertTeamParams struct {
+	ID        string `json:"id"`
+	LeagueID  string `json:"league_id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	LogoUrl   string `json:"logo_url"`
+	Venue     string `json:"venue"`
+	FormLast5 string `json:"form_last5"`
+}
+
+func (q *Queries) UpsertTeam(ctx context.Context, arg UpsertTeamParams) error {
+	_, err := q.db.Exec(ctx, upsertTeam,
+		arg.ID,
+		arg.LeagueID,
+		arg.Name,
+		arg.ShortName,
+		arg.LogoUrl,
+		arg.Venue,
+		arg.FormLast5,
+	)
+	return err
 }

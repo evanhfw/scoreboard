@@ -1,0 +1,25 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# next
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# env & logs
+.env
+.env.*
+!.env.example
+*.log
+
+# misc
+.DS_Store
+coverage/
+.worktrees/
+dist/
+
+# go
+services/api/api

@@ -1,0 +1,858 @@
+openapi: 3.1.0
+info:
+  title: PitchPulse API
+  version: 1.0.0
+  description: |
+    Kontrak REST + SSE untuk PitchPulse. Semua endpoint JSON memakai envelope error
+    `{ "error": string, "message": string }`. Autentikasi memakai cookie HttpOnly
+    `pp_session` (SameSite=Lax), sehingga frontend cukup fetch same-origin dengan
+    `credentials: "include"`. Kontrak ini adalah sumber kebenaran untuk Wave 1.
+servers:
+  - url: /
+    description: Same-origin melalui Caddy (`/api/*` -> Go API)
+tags:
+  - name: auth
+  - name: users
+  - name: matches
+  - name: analytics
+  - name: realtime
+  - name: alerts
+  - name: ai
+paths:
+  /healthz:
+    get:
+      tags: [realtime]
+      summary: Liveness + dependency status
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  postgres: { type: string, enum: [ok, down] }
+                  redis: { type: string, enum: [ok, down] }
+
+  /api/v1/auth/signup:
+    post:
+      tags: [auth]
+      summary: Daftar dengan email/password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string, minLength: 1 }
+                favorite_team_ids:
+                  type: array
+                  items: { type: string }
+      responses:
+        "201":
+          description: User dibuat dan cookie sesi diset
+          headers:
+            Set-Cookie:
+              schema: { type: string, example: "pp_session=...; HttpOnly; SameSite=Lax" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/auth/signin:
+    post:
+      tags: [auth]
+      summary: Masuk dengan email/password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Cookie sesi diset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/auth/signout:
+    post:
+      tags: [auth]
+      summary: Hapus sesi saat ini
+      security: [{ cookieAuth: [] }]
+      responses:
+        "204": { description: Sesi dihapus }
+
+  /api/v1/auth/oauth/{provider}:
+    get:
+      tags: [auth]
+      summary: Mulai OAuth (google|github)
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+      responses:
+        "302":
+          description: Redirect ke provider
+          headers:
+            Location: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/v1/auth/oauth/{provider}/callback:
+    get:
+      tags: [auth]
+      summary: Callback OAuth; set cookie lalu redirect ke APP_URL
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: false, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect ke APP_URL dengan cookie sesi
+          headers:
+            Location: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: Profil user saat ini
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/me/favorites:
+    get:
+      tags: [users]
+      summary: Tim favorit user
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamIDs" }
+        "401": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [users]
+      summary: Ganti seluruh daftar tim favorit
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamIDs" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamIDs" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/me/pins:
+    get:
+      tags: [users]
+      summary: Daftar match yang di-pin
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MatchIDs" }
+        "401": { $ref: "#/components/responses/Error" }
+  /api/v1/me/pins/{matchId}:
+    post:
+      tags: [users]
+      summary: Pin match
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Di-pin }
+        "401": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [users]
+      summary: Unpin match
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Di-unpin }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/me/preferences:
+    patch:
+      tags: [users]
+      summary: Update preferensi user
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                spoiler_free_default: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/matches:
+    get:
+      tags: [matches]
+      summary: Daftar match (default hari ini WIB)
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: league, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [UPCOMING, LIVE, FINISHED, POSTPONED] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matches]
+                properties:
+                  matches:
+                    type: array
+                    items: { $ref: "#/components/schemas/Match" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/v1/matches/{id}:
+    get:
+      tags: [matches]
+      summary: Detail match + events
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MatchDetail" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/matches/{id}/ics:
+    get:
+      tags: [matches]
+      summary: Export RFC 5545 .ics (WIB)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: File kalender
+          content:
+            text/calendar:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/search:
+    get:
+      tags: [matches]
+      summary: Pencarian deterministik untuk ⌘K (tanpa LLM)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 8 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchResult" }
+
+  /api/v1/leagues/{id}/standings:
+    get:
+      tags: [analytics]
+      summary: Klasemen liga
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  league: { $ref: "#/components/schemas/LeagueRef" }
+                  season: { type: string }
+                  rows:
+                    type: array
+                    items: { $ref: "#/components/schemas/StandingRow" }
+
+  /api/v1/leagues/{id}/leaders:
+    get:
+      tags: [analytics]
+      summary: Top scorers & assists
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LeadersResponse" }
+
+  /api/v1/teams/{id}:
+    get:
+      tags: [analytics]
+      summary: Detail tim + FDR + points progression
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamDetail" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/players/{id}:
+    get:
+      tags: [analytics]
+      summary: Detail pemain + radar + per-90
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayerDetail" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/stream/matches:
+    get:
+      tags: [realtime]
+      summary: SSE skor live (match & state events)
+      description: |
+        `Content-Type: text/event-stream`. Event bernama `match` (payload
+        MatchEventOccurred) dan `state` (payload MatchStateUpdated). Komentar
+        heartbeat `: ping` dikirim tiap 25 detik. Filter opsional `ids=m1,m2`;
+        tanpa filter, semua match live dikirim.
+      parameters:
+        - { name: ids, in: query, schema: { type: string, example: "m1,m2" } }
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /api/v1/vip/wa-alerts:
+    get:
+      tags: [alerts]
+      summary: Daftar rule WA alert milik user (VIP)
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rules:
+                    type: array
+                    items: { $ref: "#/components/schemas/WAAlertRule" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [alerts]
+      summary: Buat rule WA alert (VIP)
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WAAlertRuleInput" }
+      responses:
+        "201":
+          description: Dibuat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WAAlertRule" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/vip/wa-alerts/{id}:
+    patch:
+      tags: [alerts]
+      summary: Update rule (VIP)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WAAlertRuleInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WAAlertRule" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [alerts]
+      summary: Hapus rule (VIP)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Dihapus }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/vip/wa-alerts/test:
+    post:
+      tags: [alerts]
+      summary: Kirim pesan uji ke nomor rule (VIP)
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_e164]
+              properties:
+                phone_e164: { type: string, example: "6281234567890" }
+      responses:
+        "202": { description: Dikirim ke WAHA }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/ai/matches/{id}/preview:
+    get:
+      tags: [ai]
+      summary: AI match preview (cache preview:{matchId})
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AISummary" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/ai/matches/{id}/catchup:
+    get:
+      tags: [ai]
+      summary: AI catch me up (cache catchup:{matchId}:{home}-{away}:{minBucket10})
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AISummary" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/ai/matches/{id}/recap:
+    get:
+      tags: [ai]
+      summary: AI post-match recap (cache permanen recap:{matchId})
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AISummary" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/ai/daily-brief:
+    get:
+      tags: [ai]
+      summary: Daily brief per tim favorit (digabung deterministik)
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DailyBrief" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/ai/copilot/stream:
+    post:
+      tags: [ai]
+      summary: Unified ⌘K Copilot (ephemeral SSE, rate-limited per user)
+      description: |
+        `Content-Type: text/event-stream`. Event `token` dengan payload `{"token":"..."}`,
+        event `done` dengan payload `{}`, event `error` dengan envelope error. Tidak
+        disimpan ke DB.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, minLength: 1, maxLength: 500 }
+                match_id: { type: string, description: Opsional, untuk fokus konteks match }
+      responses:
+        "200":
+          description: Token stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: pp_session
+  parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [google, github] }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string, example: unauthorized }
+        message: { type: string }
+
+    Role:
+      type: string
+      enum: [PUBLIC, VIP]
+
+    User:
+      type: object
+      required: [id, email, name, role, spoiler_free_default]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        spoiler_free_default: { type: boolean }
+
+    AuthResponse:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+
+    TeamIDs:
+      type: object
+      required: [team_ids]
+      properties:
+        team_ids:
+          type: array
+          items: { type: string }
+
+    MatchIDs:
+      type: object
+      required: [match_ids]
+      properties:
+        match_ids:
+          type: array
+          items: { type: string }
+
+    LeagueRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, example: eng.1 }
+        name: { type: string, example: Premier League }
+        broadcast_label: { type: string, example: "Vidio • Champions TV" }
+        flag: { type: string, example: "🇬🇧" }
+
+    TeamRef:
+      type: object
+      required: [id, name, short_name, logo_url]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        short_name: { type: string }
+        logo_url: { type: string }
+
+    MatchStatus:
+      type: string
+      enum: [UPCOMING, LIVE, FINISHED, POSTPONED]
+
+    Match:
+      type: object
+      required:
+        - id
+        - league_id
+        - home_team_id
+        - away_team_id
+        - kickoff_at
+        - status
+        - minute
+        - home_score
+        - away_score
+        - is_big_match
+      properties:
+        id: { type: string }
+        league_id: { type: string }
+        home_team_id: { type: string }
+        away_team_id: { type: string }
+        kickoff_at: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/MatchStatus" }
+        minute: { type: string, example: "67'" }
+        home_score: { type: integer }
+        away_score: { type: integer }
+        stadium: { type: string }
+        referee: { type: string }
+        is_big_match: { type: boolean }
+        home_team: { $ref: "#/components/schemas/TeamRef" }
+        away_team: { $ref: "#/components/schemas/TeamRef" }
+        league: { $ref: "#/components/schemas/LeagueRef" }
+        broadcast_label: { type: string }
+        stats:
+          type: array
+          items: { type: object, additionalProperties: true }
+        lineups:
+          type: object
+          additionalProperties: true
+        momentum:
+          type: array
+          items: { type: object, additionalProperties: true }
+
+    MatchEvent:
+      type: object
+      required: [id, match_id, minute, event_type, side, player_name]
+      properties:
+        id: { type: string }
+        match_id: { type: string }
+        minute: { type: string }
+        event_type: { type: string, example: goal }
+        side: { type: string, enum: [home, away] }
+        player_id: { type: string }
+        player_name: { type: string }
+        detail: { type: string }
+
+    MatchDetail:
+      type: object
+      required: [match, events]
+      properties:
+        match: { $ref: "#/components/schemas/Match" }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/MatchEvent" }
+
+    StandingRow:
+      type: object
+      required: [league_id, season, team_id, rank, played, won, drawn, lost, gf, ga, gd, points, form]
+      properties:
+        league_id: { type: string }
+        season: { type: string }
+        team_id: { type: string }
+        team: { $ref: "#/components/schemas/TeamRef" }
+        rank: { type: integer }
+        played: { type: integer }
+        won: { type: integer }
+        drawn: { type: integer }
+        lost: { type: integer }
+        gf: { type: integer }
+        ga: { type: integer }
+        gd: { type: integer }
+        points: { type: integer }
+        form: { type: string, example: WWDLW }
+
+    PlayerStat:
+      type: object
+      required: [player_id, player_name, team_id, value]
+      properties:
+        player_id: { type: string }
+        player_name: { type: string }
+        team_id: { type: string }
+        team_name: { type: string }
+        value: { type: integer }
+
+    LeadersResponse:
+      type: object
+      required: [league_id, scorers, assists]
+      properties:
+        league_id: { type: string }
+        scorers:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerStat" }
+        assists:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerStat" }
+
+    FDRFixture:
+      type: object
+      required: [match_id, kickoff_at, opponent, difficulty]
+      properties:
+        match_id: { type: string }
+        kickoff_at: { type: string, format: date-time }
+        opponent: { $ref: "#/components/schemas/TeamRef" }
+        difficulty: { type: integer, minimum: 1, maximum: 5 }
+
+    TeamDetail:
+      type: object
+      required: [team, fdr, progression]
+      properties:
+        team:
+          allOf:
+            - $ref: "#/components/schemas/TeamRef"
+            - type: object
+              properties:
+                league_id: { type: string }
+                venue: { type: string }
+                form_last5: { type: string }
+        league: { $ref: "#/components/schemas/LeagueRef" }
+        fdr:
+          type: array
+          items: { $ref: "#/components/schemas/FDRFixture" }
+        progression:
+          type: array
+          items:
+            type: object
+            properties:
+              matchday: { type: integer }
+              points: { type: integer }
+
+    Player:
+      type: object
+      required: [id, team_id, name, position, jersey_number, goals, assists]
+      properties:
+        id: { type: string }
+        team_id: { type: string }
+        name: { type: string }
+        position: { type: string }
+        jersey_number: { type: integer }
+        goals: { type: integer }
+        assists: { type: integer }
+
+    PlayerDetail:
+      type: object
+      required: [player, radar, per90]
+      properties:
+        player: { $ref: "#/components/schemas/Player" }
+        team: { $ref: "#/components/schemas/TeamRef" }
+        radar:
+          type: array
+          items:
+            type: object
+            properties:
+              metric: { type: string }
+              value: { type: number }
+        per90:
+          type: object
+          additionalProperties: { type: number }
+
+    SearchResult:
+      type: object
+      required: [type, id, label, sublabel, href]
+      properties:
+        type: { type: string, enum: [team, player, match] }
+        id: { type: string }
+        label: { type: string }
+        sublabel: { type: string }
+        href: { type: string, example: /teams/123 }
+
+    AISummary:
+      type: object
+      required: [type, entity_id, content, model, generated_at]
+      properties:
+        type: { type: string, enum: [preview, catchup, recap, daily_brief] }
+        entity_id: { type: string }
+        content: { type: string, description: Markdown ringkas }
+        model: { type: string }
+        generated_at: { type: string, format: date-time }
+
+    DailyBriefSection:
+      type: object
+      required: [team_id, team_name, content]
+      properties:
+        team_id: { type: string }
+        team_name: { type: string }
+        content: { type: string }
+
+    DailyBrief:
+      type: object
+      required: [date, briefs]
+      properties:
+        date: { type: string, format: date }
+        briefs:
+          type: array
+          items: { $ref: "#/components/schemas/DailyBriefSection" }
+
+    WAAlertRule:
+      type: object
+      required:
+        - id
+        - phone_e164
+        - target_type
+        - condition_type
+        - quiet_start
+        - quiet_end
+        - is_enabled
+      properties:
+        id: { type: string, format: uuid }
+        phone_e164: { type: string, example: "6281234567890" }
+        target_type: { type: string, enum: [BIG_MATCH, FAV_TEAM, PINNED_MATCH] }
+        target_id: { type: string }
+        condition_type: { type: string, enum: [GOAL_OR_RED, DRAW_MIN_75, KICKOFF_15M] }
+        quiet_start: { type: string, example: "01:00" }
+        quiet_end: { type: string, example: "05:00" }
+        is_enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    WAAlertRuleInput:
+      type: object
+      required: [phone_e164, target_type, condition_type]
+      properties:
+        phone_e164: { type: string }
+        target_type: { type: string, enum: [BIG_MATCH, FAV_TEAM, PINNED_MATCH] }
+        target_id: { type: string }
+        condition_type: { type: string, enum: [GOAL_OR_RED, DRAW_MIN_75, KICKOFF_15M] }
+        quiet_start: { type: string, example: "01:00" }
+        quiet_end: { type: string, example: "05:00" }
+        is_enabled: { type: boolean }

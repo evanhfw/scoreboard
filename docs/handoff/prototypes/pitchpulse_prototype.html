@@ -1,0 +1,3338 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PitchPulse — Football Superapp Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            bg: '#0B0F17',
+            surface: '#131A26',
+            elevated: '#1B2434',
+            line: '#1F2937',
+            live: '#10B981',
+            ai: '#8B5CF6',
+            ai2: '#6366F1'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      background-color: #0B0F17;
+      color: #F3F4F6;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot { animation: livePulse 1.6s ease-in-out infinite; }
+    .pitch-bg {
+      background: linear-gradient(180deg, #0d3b26 0%, #0f462d 25%, #0c3824 50%, #0f462d 75%, #0d3b26 100%);
+    }
+    .ai-border {
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.10) 0%, rgba(99, 102, 241, 0.05) 100%);
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -12; }
+    }
+    .dash-flow { animation: dashFlow 0.9s linear infinite; }
+  </style>
+</head>
+<body class="bg-bg text-gray-100 antialiased selection:bg-emerald-500/30">
+
+  <!-- Top Mobile & Tablet Header -->
+  <header class="sticky top-0 z-40 bg-bg/90 backdrop-blur-md border-b border-line lg:hidden">
+    <div class="flex items-center justify-between px-4 h-14">
+      <button data-action="nav" data-view="matches" class="flex items-center gap-2.5 text-left">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="font-bold text-sm tracking-tight leading-none">PitchPulse</div>
+          <div class="text-[10px] text-gray-400 mt-0.5 tabular-nums">12 Des 2026 • WIB</div>
+        </div>
+      </button>
+      <div class="flex items-center gap-1.5">
+        <button id="mobile-wa-btn" data-action="open-wa-alerts" class="p-2 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25 transition" title="Smart WA Alerts (VIP)">
+          <i data-lucide="zap" class="w-4 h-4"></i>
+        </button>
+        <button id="mobile-spoiler-btn" data-action="toggle-spoiler" class="p-2 rounded-lg bg-surface border border-line text-gray-400 hover:text-white transition" title="Spoiler-Free Mode">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+        </button>
+        <button data-action="open-copilot" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ai-border text-violet-300 text-xs font-medium hover:bg-violet-500/20 transition">
+          <i data-lucide="search" class="w-3.5 h-3.5"></i>
+          <span>Search / AI</span>
+        </button>
+      </div>
+    </div>
+    <!-- Mobile Sticky Pinned Match Bar -->
+    <div id="mobile-pinned-bar" class="border-t border-line/70 bg-surface/80 px-3 py-2"></div>
+  </header>
+
+  <!-- Main Responsive Shell -->
+  <div class="max-w-[1440px] mx-auto flex min-h-screen pb-20 lg:pb-0">
+
+    <!-- Desktop Left Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col w-60 shrink-0 border-r border-line sticky top-0 h-screen bg-bg px-4 py-5 justify-between">
+      <div>
+        <button data-action="nav" data-view="matches" class="flex items-center gap-3 px-2 mb-7 text-left w-full">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <i data-lucide="activity" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="font-bold text-base tracking-tight leading-tight">PitchPulse</div>
+            <div class="text-[11px] text-gray-400 tabular-nums">Superapp • WIB</div>
+          </div>
+        </button>
+
+        <nav id="desktop-nav" class="space-y-1"></nav>
+
+        <div class="mt-7 pt-6 border-t border-line">
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2.5">Tim Favorit</div>
+          <div id="sidebar-fav-teams" class="space-y-1"></div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <button id="desktop-wa-btn" data-action="open-wa-alerts" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-medium transition">
+          <span class="flex items-center gap-2">
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>WA Smart Alerts</span>
+          </span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">VIP</span>
+        </button>
+        <button id="desktop-spoiler-btn" data-action="toggle-spoiler" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-surface hover:bg-elevated border border-line text-gray-300 text-xs font-medium transition">
+          <span class="flex items-center gap-2">
+            <i data-lucide="eye-off" class="w-3.5 h-3.5 text-gray-400"></i>
+            <span>Spoiler-Free</span>
+          </span>
+          <span id="spoiler-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-elevated text-gray-400">OFF</span>
+        </button>
+        <button data-action="open-copilot" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl ai-border text-violet-200 text-xs font-medium hover:bg-violet-500/20 transition">
+          <span class="flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+            <span>Search & AI</span>
+          </span>
+          <kbd class="px-1.5 py-0.5 text-[10px] bg-bg/70 border border-violet-500/30 rounded text-violet-300">⌘K</kbd>
+        </button>
+        <div class="px-2 pt-1 text-[11px] text-gray-500 flex items-center justify-between">
+          <button data-action="toggle-vip-role" id="role-toggle-btn" class="hover:text-gray-300 transition text-left">Role: VIP (WA)</button>
+          <span class="text-emerald-400/90 tabular-nums">v0.2 • Demo</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Center Column -->
+    <main id="main-content" class="flex-1 min-w-0 px-3 sm:px-5 lg:px-7 py-4 lg:py-6 max-w-4xl mx-auto w-full"></main>
+
+    <!-- Desktop Right Rail -->
+    <aside class="hidden lg:block w-80 xl:w-96 shrink-0 border-l border-line sticky top-0 h-screen overflow-y-auto no-scrollbar px-5 py-6 space-y-5 bg-bg">
+      <!-- Pinned Matches Rail -->
+      <section class="rounded-2xl bg-surface border border-line p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="pin" class="w-4 h-4 text-emerald-400"></i>
+            <h2 class="text-sm font-semibold">Pinned Matches</h2>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button data-action="nav" data-view="live-wall" class="text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 font-semibold transition">Live Wall</button>
+            <span id="rail-pinned-count" class="text-[11px] px-2 py-0.5 rounded-full bg-elevated text-gray-300 tabular-nums">0</span>
+          </div>
+        </div>
+        <div id="desktop-pinned-list" class="space-y-2.5"></div>
+      </section>
+
+      <!-- AI Daily Brief Rail -->
+      <section id="desktop-ai-brief"></section>
+
+      <!-- Quick AI Copilot Prompts -->
+      <section class="rounded-2xl bg-surface border border-line p-4">
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="bot" class="w-4 h-4 text-violet-400"></i>
+          <h2 class="text-sm font-semibold">Tanya AI Copilot</h2>
+        </div>
+        <div class="space-y-2">
+          <button data-action="ask-copilot-preset" data-query="Jadwal Big Match malam ini WIB?" class="w-full text-left text-xs px-3 py-2 rounded-xl bg-elevated/70 hover:bg-elevated border border-line text-gray-300 transition">
+            "Jadwal Big Match malam ini WIB?"
+          </button>
+          <button data-action="ask-copilot-preset" data-query="Bandingin performa Persija vs Bali United" class="w-full text-left text-xs px-3 py-2 rounded-xl bg-elevated/70 hover:bg-elevated border border-line text-gray-300 transition">
+            "Bandingin performa Persija vs Bali United"
+          </button>
+          <button data-action="ask-copilot-preset" data-query="Kapan Arsenal main lagi?" class="w-full text-left text-xs px-3 py-2 rounded-xl bg-elevated/70 hover:bg-elevated border border-line text-gray-300 transition">
+            "Kapan Arsenal main lagi?"
+          </button>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur-md border-t border-line h-16 px-2 grid grid-cols-4 items-center"></nav>
+
+  <!-- Player Quick Sheet / Modal -->
+  <div id="player-sheet-overlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="player-sheet-card" class="w-full sm:max-w-md bg-surface border-t sm:border border-line rounded-t-3xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto shadow-2xl"></div>
+  </div>
+
+  <!-- Unified Command Bar (Quick Search + AI Copilot) -->
+  <div id="copilot-overlay" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-start sm:pt-16 justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-xl bg-surface border-t sm:border border-violet-500/35 rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[84vh] shadow-2xl overflow-hidden">
+      <!-- Top Unified Input Bar -->
+      <form id="copilot-form" class="flex items-center gap-2.5 px-4 py-3.5 border-b border-line bg-bg/80">
+        <i data-lucide="search" class="w-4 h-4 text-gray-400 shrink-0"></i>
+        <input id="copilot-input" type="text" autocomplete="off" placeholder="Cari tim, pemain, laga — atau ketik pertanyaan untuk AI..." class="flex-1 bg-transparent text-xs sm:text-sm text-gray-100 placeholder-gray-500 focus:outline-none" />
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-action="set-cmd-mode" data-mode="search" id="cmd-mode-search" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-elevated text-white border border-line transition">Search</button>
+          <button type="button" data-action="set-cmd-mode" data-mode="ai" id="cmd-mode-ai" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-violet-300 hover:bg-violet-500/20 border border-transparent transition flex items-center gap-1">
+            <i data-lucide="sparkles" class="w-3 h-3"></i> AI
+          </button>
+          <button type="button" data-action="close-copilot" class="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-elevated transition" aria-label="Tutup Command Bar">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </form>
+
+      <!-- Instant Search Panel -->
+      <div id="cmd-search-panel" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+
+      <!-- AI Copilot Chat Panel (Ephemeral, not saved to DB) -->
+      <div id="cmd-ai-panel" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div class="px-4 py-2 bg-bg/40 border-b border-line/70 flex items-center justify-between text-[11px] text-gray-400">
+          <span class="flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i> AI Copilot (sesi sementara, tidak disimpan di DB)</span>
+          <button data-action="clear-copilot" class="text-gray-400 hover:text-white transition">Clear</button>
+        </div>
+        <div id="copilot-messages" class="flex-1 overflow-y-auto p-4 space-y-3.5"></div>
+        <div class="px-4 py-2.5 border-t border-line bg-bg/60 flex items-center justify-between gap-2">
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+            <button data-action="ask-copilot-preset" data-query="Jadwal Big Match malam ini WIB?" class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-elevated hover:bg-violet-500/20 border border-line text-gray-300 transition">Big Match malam ini</button>
+            <button data-action="ask-copilot-preset" data-query="Bandingin performa Persija vs Bali United" class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-elevated hover:bg-violet-500/20 border border-line text-gray-300 transition">Persija vs Bali</button>
+            <button data-action="ask-copilot-preset" data-query="Klasemen Liga Super Indonesia" class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-elevated hover:bg-violet-500/20 border border-line text-gray-300 transition">Klasemen</button>
+          </div>
+          <button data-action="submit-copilot-input" class="shrink-0 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition">Kirim</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart WA Alerts Modal (VIP / Whitelisted Users Only) -->
+  <div id="wa-alerts-overlay" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="wa-alerts-card" class="w-full sm:max-w-lg bg-surface border-t sm:border border-emerald-500/35 rounded-t-3xl sm:rounded-2xl max-h-[88vh] overflow-y-auto shadow-2xl"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. GROUNDED PROTOTYPE DATA (Dec 12, 2026 WIB — Premier League & Liga Super)
+    // =========================================================================
+    const LEAGUES = {
+      'idn.1': { id: 'idn.1', name: 'Liga Super Indonesia', country: 'Indonesia', flag: '🇮🇩', season: '2026/27', broadcast: 'Indosiar • Vidio' },
+      'eng.1': { id: 'eng.1', name: 'Premier League', country: 'Inggris', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', season: '2026/27', broadcast: 'Vidio • Champions TV' }
+    };
+
+    // Analytics datasets for Chart.js (Radar, Season Progression, Event-Based Momentum)
+    const PLAYER_RADAR = {
+      'p-ridho':   [35, 42, 30, 74, 92, 96],
+      'p-gustavo': [94, 48, 88, 66, 38, 88],
+      'p-witan':   [68, 82, 71, 86, 54, 79],
+      'p-privat':  [84, 88, 82, 80, 46, 90],
+      'p-salah':   [95, 90, 93, 88, 40, 94],
+      'p-saka':    [82, 95, 84, 94, 58, 95],
+      'p-palmer':  [96, 86, 91, 92, 44, 93]
+    };
+
+    const TEAM_PROGRESSION = {
+      'persija':   [3, 4, 7, 10, 10, 13, 16, 17, 20, 20, 23, 23, 26],
+      'bali':      [3, 6, 6, 9, 12, 12, 15, 18, 19, 22, 22, 23, 23],
+      'madura':    [1, 4, 7, 7, 10, 13, 13, 16, 17, 18, 21, 21, 24],
+      'persib':    [3, 6, 7, 10, 10, 13, 16, 16, 19, 19, 22, 22],
+      'chelsea':   [3, 6, 7, 10, 13, 14, 17, 20, 23, 24, 27, 30, 30, 33],
+      'mancity':   [3, 6, 9, 10, 13, 16, 17, 20, 21, 24, 27, 28, 31, 31],
+      'liverpool': [3, 6, 9, 12, 12, 15, 18, 21, 22, 25, 26, 29, 29, 29],
+      'arsenal':   [3, 4, 7, 10, 13, 16, 19, 22, 22, 25, 26, 27, 27, 28]
+    };
+
+    const MATCH_MOMENTUM = {
+      'm-psj-bal': {
+        labels: ["5'", "10'", "15'", "20'", "25'⚽", "30'", "35'", "40'⚽", "45'", "50'", "55'", "60'⚽", "65'"],
+        values: [28, 42, 35, 62, 85, 20, -32, -78, -25, 45, 68, 90, 52]
+      },
+      'm-liv-lee': {
+        labels: ["5'", "10'", "15'", "20'⚽", "25'", "30'", "35'"],
+        values: [55, 64, 72, 92, 48, 30, -24]
+      },
+      'm-mad-adh': {
+        labels: ["10'", "20'", "30'", "40'", "50'", "60'", "65'⚽", "75'", "85'⚽", "90'"],
+        values: [30, 45, 22, -18, 38, 60, 86, 44, 88, 50]
+      },
+      'm-che-liv-ft': {
+        labels: ["10'", "20'⚽", "30'", "40'", "50'⚽", "60'", "75'⚽", "85'", "90'"],
+        values: [25, 84, -30, -22, 88, 40, 92, 55, 35]
+      },
+      'm-tot-ars-ft': {
+        labels: ["10'", "20'", "35'⚽", "45'", "55'", "70'⚽", "80'", "90'"],
+        values: [32, -25, -82, -40, 48, 86, 22, -30]
+      }
+    };
+
+    // Fixture Difficulty Rating (FDR: 1-2 Easy, 3 Medium, 4-5 Hard)
+    const TEAM_FDR = {
+      'persija': [
+        { opp: 'MAD (A)', fdr: 4, date: '16 Des' },
+        { opp: 'JEP (H)', fdr: 1, date: '22 Des' },
+        { opp: 'PSB (A)', fdr: 5, date: '28 Des' },
+        { opp: 'PSS (H)', fdr: 2, date: '04 Jan' },
+        { opp: 'BOR (H)', fdr: 3, date: '11 Jan' }
+      ],
+      'arsenal': [
+        { opp: 'BOU (H)', fdr: 2, date: '13 Des' },
+        { opp: 'MUN (A)', fdr: 4, date: '20 Des' },
+        { opp: 'FUL (H)', fdr: 3, date: '26 Des' },
+        { opp: 'CHE (A)', fdr: 5, date: '02 Jan' },
+        { opp: 'LEE (H)', fdr: 2, date: '09 Jan' }
+      ],
+      'bali': [
+        { opp: 'DEW (A)', fdr: 5, date: '22 Des' },
+        { opp: 'PSI (H)', fdr: 2, date: '27 Des' },
+        { opp: 'PBY (A)', fdr: 3, date: '03 Jan' },
+        { opp: 'ADH (H)', fdr: 2, date: '10 Jan' },
+        { opp: 'MAD (A)', fdr: 4, date: '17 Jan' }
+      ],
+      'chelsea': [
+        { opp: 'MCI (A)', fdr: 5, date: '13 Des' },
+        { opp: 'AVL (H)', fdr: 3, date: '22 Des' },
+        { opp: 'BRE (A)', fdr: 3, date: '27 Des' },
+        { opp: 'ARS (H)', fdr: 5, date: '02 Jan' },
+        { opp: 'BOU (H)', fdr: 2, date: '09 Jan' }
+      ],
+      'liverpool': [
+        { opp: 'LEE (H)', fdr: 2, date: '12 Des' },
+        { opp: 'TOT (A)', fdr: 4, date: '20 Des' },
+        { opp: 'FUL (H)', fdr: 3, date: '26 Des' },
+        { opp: 'BRE (H)', fdr: 2, date: '02 Jan' },
+        { opp: 'MCI (A)', fdr: 5, date: '09 Jan' }
+      ]
+    };
+
+    const LEAGUE_LEADERS = {
+      'idn.1': {
+        scorers: [
+          { rank: 1, name: 'Gustavo Almeida', teamId: 'persija', playerId: 'p-gustavo', val: 10, sub: '13 Apps' },
+          { rank: 2, name: 'Privat Mbarga', teamId: 'bali', playerId: 'p-privat', val: 8, sub: '13 Apps' },
+          { rank: 3, name: 'Lulinha', teamId: 'madura', playerId: null, val: 7, sub: '13 Apps' },
+          { rank: 4, name: 'Witan Sulaeman', teamId: 'persija', playerId: 'p-witan', val: 4, sub: '12 Apps' }
+        ],
+        assists: [
+          { rank: 1, name: 'Privat Mbarga', teamId: 'bali', playerId: 'p-privat', val: 6, sub: '13 Apps' },
+          { rank: 2, name: 'Witan Sulaeman', teamId: 'persija', playerId: 'p-witan', val: 5, sub: '12 Apps' },
+          { rank: 3, name: 'Rizky Ridho', teamId: 'persija', playerId: 'p-ridho', val: 2, sub: '13 Apps' }
+        ]
+      },
+      'eng.1': {
+        scorers: [
+          { rank: 1, name: 'Cole Palmer', teamId: 'chelsea', playerId: 'p-palmer', val: 12, sub: '14 Apps' },
+          { rank: 2, name: 'Mohamed Salah', teamId: 'liverpool', playerId: 'p-salah', val: 11, sub: '14 Apps' },
+          { rank: 3, name: 'Bukayo Saka', teamId: 'arsenal', playerId: 'p-saka', val: 8, sub: '14 Apps' }
+        ],
+        assists: [
+          { rank: 1, name: 'Bukayo Saka', teamId: 'arsenal', playerId: 'p-saka', val: 9, sub: '14 Apps' },
+          { rank: 2, name: 'Mohamed Salah', teamId: 'liverpool', playerId: 'p-salah', val: 7, sub: '14 Apps' },
+          { rank: 3, name: 'Cole Palmer', teamId: 'chelsea', playerId: 'p-palmer', val: 6, sub: '14 Apps' }
+        ]
+      }
+    };
+
+    const TEAMS = {
+      'persija': {
+        id: 'persija', name: 'Persija Jakarta', short: 'PSJ', league: 'idn.1', color: '#DC2626', accent: '#F97316',
+        stadium: 'Jakarta International Stadium', coach: 'Carlos Pena', rank: 2, points: 26,
+        form: ['W', 'D', 'W', 'W', 'L'],
+        nextMatchLabel: 'LIVE vs Bali United',
+        aiBrief: 'Persija sedang dalam tren positif di papan atas (peringkat 2, 26 poin) dengan lini belakang solid—baru kebobolan 11 gol dari 13 laga. Kemenangan malam ini bisa membawa mereka menyalip Dewa United di puncak klasemen.'
+      },
+      'bali': {
+        id: 'bali', name: 'Bali United', short: 'BAL', league: 'idn.1', color: '#B91C1C', accent: '#111827',
+        stadium: 'Stadion Kapten I Wayan Dipta', coach: 'Stefano Cugurra', rank: 5, points: 23,
+        form: ['L', 'D', 'W', 'W', 'W'],
+        nextMatchLabel: 'LIVE vs Persija Jakarta',
+        aiBrief: 'Bali United punya lini serang paling tajam di Liga Super musim ini dengan 32 gol dari 13 laga (+18 GD). Namun inkonsistensi di dua laga terakhir (1 seri, 1 kalah) membuat duel tandang ini sangat krusial.'
+      },
+      'madura': {
+        id: 'madura', name: 'Madura United', short: 'MAD', league: 'idn.1', color: '#E11D48', accent: '#FFFFFF',
+        stadium: 'Gelora Bangkalan', coach: 'Paulo Menezes', rank: 4, points: 24,
+        form: ['W', 'D', 'W', 'L', 'W'],
+        nextMatchLabel: '16 Des vs Persija',
+        aiBrief: 'Madura United tampil konsisten di 4 besar dengan 24 poin. Transisi cepat mereka kembali membuahkan hasil bersih di kandang hari ini.'
+      },
+      'adhyaksa': {
+        id: 'adhyaksa', name: 'Adhyaksa FC', short: 'ADH', league: 'idn.1', color: '#2563EB', accent: '#FACC15',
+        stadium: 'Stadion Sriwedari', coach: 'Ade Suhendra', rank: 15, points: 13,
+        form: ['L', 'W', 'L', 'D', 'L'],
+        nextMatchLabel: '17 Des vs Dewa United',
+        aiBrief: 'Adhyaksa FC masih berjuang menjauh dari zona bawah (peringkat 15, 13 poin) dan perlu membenahi efektivitas penyelesaian akhir di laga tandang.'
+      },
+      'persib': {
+        id: 'persib', name: 'Persib Bandung', short: 'PSB', league: 'idn.1', color: '#1D4ED8', accent: '#60A5FA',
+        stadium: 'Gelora Bandung Lautan Api', coach: 'Bojan Hodak', rank: 6, points: 22,
+        form: ['W', 'W', 'D', 'W', 'L'],
+        nextMatchLabel: '14 Des vs PSS Sleman',
+        aiBrief: 'Persib Bandung masih menyimpan 1 laga tunda dibanding pemuncak klasemen. Lini depan mereka sedang panas usai menang 3-1 di kandang Persebaya.'
+      },
+      'pss': {
+        id: 'pss', name: 'PSS Sleman', short: 'PSS', league: 'idn.1', color: '#15803D', accent: '#86EFAC',
+        stadium: 'Stadion Maguwoharjo', coach: 'Mazola Junior', rank: 17, points: 8,
+        form: ['L', 'W', 'L', 'L', 'D'],
+        nextMatchLabel: '14 Des vs Persib',
+        aiBrief: 'PSS Sleman butuh poin penuh di kandang untuk keluar dari zona degradasi (peringkat 17). Pertahanan mereka perlu ekstra waspada menghadapi serangan balik Persib.'
+      },
+      'borneo': {
+        id: 'borneo', name: 'Borneo FC', short: 'BOR', league: 'idn.1', color: '#EA580C', accent: '#1F2937',
+        stadium: 'Stadion Batakan', coach: 'Pieter Huistra', rank: 10, points: 17,
+        form: ['W', 'L', 'D', 'W', 'L'],
+        nextMatchLabel: '13 Des vs Persebaya',
+        aiBrief: 'Borneo FC tampil tangguh saat bermain di kandang sendiri dan membidik kemenangan untuk merangsek kembali ke papan atas.'
+      },
+      'persebaya': {
+        id: 'persebaya', name: 'Persebaya Surabaya', short: 'PBY', league: 'idn.1', color: '#16A34A', accent: '#FACC15',
+        stadium: 'Gelora Bung Tomo', coach: 'Paul Munster', rank: 12, points: 14,
+        form: ['L', 'L', 'D', 'W', 'L'],
+        nextMatchLabel: '13 Des vs Borneo FC',
+        aiBrief: 'Persebaya berusaha bangkit setelah menelan kekalahan beruntun dari Persib dan Dewa United. Soliditas lini tengah jadi fokus utama.'
+      },
+      'liverpool': {
+        id: 'liverpool', name: 'Liverpool F.C.', short: 'LIV', league: 'eng.1', color: '#C8102E', accent: '#F6EB61',
+        stadium: 'Anfield', coach: 'Arne Slot', rank: 3, points: 29,
+        form: ['L', 'W', 'W', 'D', 'W'],
+        nextMatchLabel: 'LIVE vs Leeds United',
+        aiBrief: 'Liverpool langsung merespons kekalahan 0-3 dari Chelsea pekan lalu dengan intensitas tinggi di Anfield malam ini.'
+      },
+      'leeds': {
+        id: 'leeds', name: 'Leeds United F.C.', short: 'LEE', league: 'eng.1', color: '#FACC15', accent: '#1D4ED8',
+        stadium: 'Elland Road', coach: 'Daniel Farke', rank: 11, points: 19,
+        form: ['W', 'L', 'D', 'W', 'L'],
+        nextMatchLabel: 'LIVE vs Liverpool',
+        aiBrief: 'Leeds tampil disiplin lewat blok rendah di Anfield, mengandalkan kecepatan sayap untuk transisi balik.'
+      },
+      'mancity': {
+        id: 'mancity', name: 'Manchester City F.C.', short: 'MCI', league: 'eng.1', color: '#38BDF8', accent: '#0C4A6E',
+        stadium: 'Etihad Stadium', coach: 'Pep Guardiola', rank: 2, points: 31,
+        form: ['D', 'W', 'W', 'W', 'D'],
+        nextMatchLabel: '13 Des 00:30 WIB vs Chelsea',
+        aiBrief: 'Manchester City belum terkalahkan di Etihad musim ini. Duel melawan Chelsea dini hari nanti jadi ujian terbesar perebutan puncak klasemen.'
+      },
+      'chelsea': {
+        id: 'chelsea', name: 'Chelsea F.C.', short: 'CHE', league: 'eng.1', color: '#2563EB', accent: '#FFFFFF',
+        stadium: 'Stamford Bridge', coach: 'Enzo Maresca', rank: 1, points: 33,
+        form: ['W', 'W', 'W', 'D', 'W'],
+        nextMatchLabel: '13 Des 00:30 WIB vs Man City',
+        aiBrief: 'Chelsea sedang dalam performa puncak setelah menghajar Liverpool 3-0 pekan lalu. Kecepatan lini depan mereka sangat berbahaya saat menghadapi garis pertahanan tinggi City.'
+      },
+      'arsenal': {
+        id: 'arsenal', name: 'Arsenal F.C.', short: 'ARS', league: 'eng.1', color: '#EF4444', accent: '#FFFFFF',
+        stadium: 'Emirates Stadium', coach: 'Mikel Arteta', rank: 4, points: 28,
+        form: ['D', 'D', 'W', 'W', 'W'],
+        nextMatchLabel: '13 Des 21:00 WIB vs Bournemouth',
+        aiBrief: 'Arsenal wajib kembali ke jalur kemenangan di Emirates setelah dua hasil imbang beruntun melawan Brentford dan Tottenham. Efektivitas set-piece tetap jadi senjata utama.'
+      },
+      'bournemouth': {
+        id: 'bournemouth', name: 'AFC Bournemouth', short: 'BOU', league: 'eng.1', color: '#991B1B', accent: '#111827',
+        stadium: 'Vitality Stadium', coach: 'Andoni Iraola', rank: 13, points: 17,
+        form: ['L', 'D', 'L', 'W', 'D'],
+        nextMatchLabel: '13 Des 21:00 WIB vs Arsenal',
+        aiBrief: 'Bournemouth dikenal dengan pressing agresif di sepertiga akhir, tapi mereka butuh ketajaman lebih setelah gagal mencetak gol di 2 laga terakhir.'
+      },
+      'fulham': {
+        id: 'fulham', name: 'Fulham F.C.', short: 'FUL', league: 'eng.1', color: '#E5E7EB', accent: '#111827',
+        stadium: 'Craven Cottage', coach: 'Marco Silva', rank: 9, points: 21,
+        form: ['D', 'D', 'W', 'L', 'W'],
+        nextMatchLabel: 'Hari ini 22:00 WIB vs Brentford',
+        aiBrief: 'Derby London Barat di Craven Cottage selalu ketat. Fulham belum kalah dalam 3 laga kandang terakhir.'
+      },
+      'brentford': {
+        id: 'brentford', name: 'Brentford F.C.', short: 'BRE', league: 'eng.1', color: '#DC2626', accent: '#FFFFFF',
+        stadium: 'Gtech Community Stadium', coach: 'Thomas Frank', rank: 8, points: 22,
+        form: ['D', 'D', 'W', 'W', 'L'],
+        nextMatchLabel: 'Hari ini 22:00 WIB vs Fulham',
+        aiBrief: 'Brentford baru saja menahan imbang Arsenal dan Manchester City secara beruntun—bukti soliditas organisasi bertahan mereka.'
+      },
+      'tottenham': {
+        id: 'tottenham', name: 'Tottenham Hotspur F.C.', short: 'TOT', league: 'eng.1', color: '#CBD5E1', accent: '#1E293B',
+        stadium: 'Tottenham Hotspur Stadium', coach: 'Ange Postecoglou', rank: 6, points: 24,
+        form: ['D', 'D', 'W', 'L', 'W'],
+        nextMatchLabel: '15 Des 03:00 WIB vs Hull City',
+        aiBrief: 'Tottenham tampil agresif saat menahan imbang Arsenal 1-1 di Derby London Utara akhir pekan lalu.'
+      }
+    };
+
+    const PLAYERS = {
+      'p-ridho': {
+        id: 'p-ridho', name: 'Rizky Ridho', teamId: 'persija', number: 5, pos: 'DEF', age: 25, height: '183 cm', country: 'Indonesia 🇮🇩',
+        stats: { apps: 13, goals: 1, assists: 2, minutes: 1152 },
+        aiBrief: 'Kapten Persija ini tampil sangat tenang dalam membangun serangan dari belakang dan memimpin garis pertahanan terbaik kedua di liga.',
+        matchLog: [
+          { opp: 'Bali United', score: '2-1 (Live)', min: "67'", badge: 'Solid • 4 Clearances' },
+          { opp: 'Bhayangkara FC', score: '0-0', min: "90'", badge: 'Clean Sheet' },
+          { opp: 'Persik Kediri', score: '2-0', min: "90'", badge: 'Clean Sheet' }
+        ]
+      },
+      'p-gustavo': {
+        id: 'p-gustavo', name: 'Gustavo Almeida', teamId: 'persija', number: 70, pos: 'FWD', age: 30, height: '185 cm', country: 'Brasil 🇧🇷',
+        stats: { apps: 13, goals: 10, assists: 2, minutes: 1084 },
+        aiBrief: 'Mesin gol utama Persija musim ini. Pergerakan tanpa bolanya di kotak penalti kembali berbuah gol pembuka malam ini.',
+        matchLog: [
+          { opp: 'Bali United', score: '2-1 (Live)', min: "67'", badge: '⚽ 1 Gol (24\')' },
+          { opp: 'Bhayangkara FC', score: '0-0', min: "90'", badge: '3 Shots' },
+          { opp: 'PSM Makassar', score: '2-1', min: "88'", badge: '⚽ 1 Gol' }
+        ]
+      },
+      'p-witan': {
+        id: 'p-witan', name: 'Witan Sulaeman', teamId: 'persija', number: 78, pos: 'MID', age: 25, height: '170 cm', country: 'Indonesia 🇮🇩',
+        stats: { apps: 12, goals: 4, assists: 5, minutes: 940 },
+        aiBrief: 'Kreativitas Witan di sisi sayap menjadi pembeda Persija dalam 4 laga terakhir, termasuk gol penentu keunggulan di babak kedua malam ini.',
+        matchLog: [
+          { opp: 'Bali United', score: '2-1 (Live)', min: "67'", badge: '⚽ 1 Gol (58\')' },
+          { opp: 'Bhayangkara FC', score: '0-0', min: "78'", badge: '2 Key Passes' }
+        ]
+      },
+      'p-privat': {
+        id: 'p-privat', name: 'Privat Mbarga', teamId: 'bali', number: 37, pos: 'FWD', age: 34, height: '175 cm', country: 'Kamboja 🇰🇭',
+        stats: { apps: 13, goals: 8, assists: 6, minutes: 1110 },
+        aiBrief: 'Ancaman konstan Bali United lewat kecepatan transisi. Sudah mencatat 14 kontribusi gol sepanjang musim 2026/27.',
+        matchLog: [
+          { opp: 'Persija Jakarta', score: '1-2 (Live)', min: "67'", badge: '⚽ 1 Gol (41\')' },
+          { opp: 'Madura United', score: '0-2', min: "90'", badge: '2 Shots' }
+        ]
+      },
+      'p-salah': {
+        id: 'p-salah', name: 'Mohamed Salah', teamId: 'liverpool', number: 11, pos: 'FWD', age: 34, height: '175 cm', country: 'Mesir 🇪🇬',
+        stats: { apps: 14, goals: 11, assists: 7, minutes: 1210 },
+        aiBrief: 'Tetap menjadi pusat kreativitas dan ketajaman Liverpool di Anfield, langsung mencetak gol cepat di menit ke-19 malam ini.',
+        matchLog: [
+          { opp: 'Leeds United', score: '1-0 (Live)', min: "38'", badge: '⚽ 1 Gol (19\')' },
+          { opp: 'Chelsea F.C.', score: '0-3', min: "90'", badge: '2 Key Passes' }
+        ]
+      },
+      'p-saka': {
+        id: 'p-saka', name: 'Bukayo Saka', teamId: 'arsenal', number: 7, pos: 'FWD', age: 25, height: '178 cm', country: 'Inggris 🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+        stats: { apps: 14, goals: 8, assists: 9, minutes: 1235 },
+        aiBrief: 'Pemimpin daftar assist sementara Arsenal dengan rata-rata 3,2 peluang tercipta per laga. Kunci utama untuk membongkar pertahanan Bournemouth besok.',
+        matchLog: [
+          { opp: 'Tottenham', score: '1-1', min: "90'", badge: '🎯 1 Assist' },
+          { opp: 'Brentford', score: '1-1', min: "90'", badge: '⚽ 1 Gol' }
+        ]
+      },
+      'p-palmer': {
+        id: 'p-palmer', name: 'Cole Palmer', teamId: 'chelsea', number: 20, pos: 'MID', age: 24, height: '185 cm', country: 'Inggris 🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+        stats: { apps: 14, goals: 12, assists: 6, minutes: 1220 },
+        aiBrief: 'Bintang utama kebangkitan Chelsea di puncak klasemen Premier League. Mencetak 1 gol dan 1 assist saat menumbangkan Liverpool 3-0.',
+        matchLog: [
+          { opp: 'Liverpool', score: '3-0', min: "86'", badge: '⚽ 1 Gol • 🎯 1 Assist' },
+          { opp: 'Crystal Palace', score: '2-1', min: "90'", badge: '⚽ 1 Gol' }
+        ]
+      }
+    };
+
+    const MATCHES = [
+      {
+        id: 'm-psj-bal',
+        date: '2026-12-12',
+        timeWib: '19:00 WIB',
+        league: 'idn.1',
+        homeId: 'persija',
+        awayId: 'bali',
+        status: 'LIVE',
+        minute: "67'",
+        homeScore: 2,
+        awayScore: 1,
+        bigMatch: true,
+        stadium: 'Jakarta International Stadium',
+        attendance: '48.210',
+        referee: 'Thoriq Alkatiri',
+        aiSummary: {
+          type: 'CATCH_ME_UP',
+          headline: "Catch Me Up (1'–67')",
+          bullets: [
+            "Persija langsung menekan sejak menit awal dan unggul lewat sundulan Gustavo Almeida (24') memanfaatkan umpan silang dari sisi kanan.",
+            "Bali United membalas lewat serangan balik cepat yang dituntaskan Privat Mbarga (41') sebelum turun minum.",
+            "Di babak kedua, Witan Sulaeman (58') membawa Persija kembali unggul 2-1 setelah memanfaatkan bola muntah di kotak penalti. Tempo laga sedang sangat tinggi."
+          ]
+        },
+        timeline: [
+          { min: "58'", side: 'home', type: 'goal', player: 'Witan Sulaeman', playerId: 'p-witan', detail: 'Assist: Maciej Gajos' },
+          { min: "52'", side: 'away', type: 'yellow', player: 'Ricky Fajrin', detail: 'Pelanggaran taktis' },
+          { min: "41'", side: 'away', type: 'goal', player: 'Privat Mbarga', playerId: 'p-privat', detail: 'Serangan balik cepat' },
+          { min: "33'", side: 'home', type: 'yellow', player: 'Rizky Ridho', playerId: 'p-ridho', detail: 'Tekel terlambat' },
+          { min: "24'", side: 'home', type: 'goal', player: 'Gustavo Almeida', playerId: 'p-gustavo', detail: 'Sundulan di kotak penalti' }
+        ],
+        stats: [
+          { label: 'Possession', home: 57, away: 43, suffix: '%' },
+          { label: 'Total Shots', home: 13, away: 8 },
+          { label: 'Shots on Target', home: 6, away: 3 },
+          { label: 'Corners', home: 7, away: 4 },
+          { label: 'Fouls', home: 9, away: 12 },
+          { label: 'Saves', home: 2, away: 4 }
+        ],
+        lineups: {
+          homeFormation: '3-4-3',
+          awayFormation: '4-3-3',
+          homeXI: [
+            { num: 1, name: 'Eduardo', x: 50, y: 88 },
+            { num: 5, name: 'R. Ridho', id: 'p-ridho', x: 50, y: 73 },
+            { num: 17, name: 'Kudela', x: 24, y: 74 },
+            { num: 41, name: 'Ferarri', x: 76, y: 74 },
+            { num: 11, name: 'Firza', x: 16, y: 58 },
+            { num: 10, name: 'Gajos', x: 40, y: 58 },
+            { num: 6, name: 'Bueno', x: 60, y: 58 },
+            { num: 2, name: 'Rio Fahmi', x: 84, y: 58 },
+            { num: 78, name: 'Witan', id: 'p-witan', x: 78, y: 40 },
+            { num: 70, name: 'Gustavo', id: 'p-gustavo', x: 50, y: 36 },
+            { num: 7, name: 'Ryo', x: 22, y: 40 }
+          ],
+          awayXI: [
+            { num: 1, name: 'Adilson', x: 50, y: 10 },
+            { num: 24, name: 'Fajrin', x: 18, y: 21 },
+            { num: 4, name: 'Elias', x: 40, y: 20 },
+            { num: 44, name: 'Kadek', x: 60, y: 20 },
+            { num: 22, name: 'Novri', x: 82, y: 21 },
+            { num: 18, name: 'Kadek A.', x: 30, y: 30 },
+            { num: 8, name: 'Mitsuru', x: 50, y: 29 },
+            { num: 6, name: 'Brandon', x: 70, y: 30 },
+            { num: 37, name: 'Mbarga', id: 'p-privat', x: 78, y: 44 },
+            { num: 99, name: 'Everton', x: 50, y: 46 },
+            { num: 41, name: 'Irfan J.', x: 22, y: 44 }
+          ]
+        },
+        h2h: [
+          { date: 'Mar 2026', home: 'Bali United', score: '1 - 1', away: 'Persija' },
+          { date: 'Sep 2025', home: 'Persija', score: '2 - 0', away: 'Bali United' },
+          { date: 'Apr 2025', home: 'Bali United', score: '1 - 0', away: 'Persija' }
+        ],
+        pollBase: { home: 54, draw: 21, away: 25 }
+      },
+      {
+        id: 'm-liv-lee',
+        date: '2026-12-12',
+        timeWib: '22:00 WIB',
+        league: 'eng.1',
+        homeId: 'liverpool',
+        awayId: 'leeds',
+        status: 'LIVE',
+        minute: "38'",
+        homeScore: 1,
+        awayScore: 0,
+        bigMatch: false,
+        stadium: 'Anfield',
+        attendance: '60.840',
+        referee: 'Michael Oliver',
+        aiSummary: {
+          type: 'CATCH_ME_UP',
+          headline: "Catch Me Up (1'–38')",
+          bullets: [
+            "Liverpool mendominasi penguasaan bola sejak kick-off (68%) dan memaksa Leeds bertahan sangat dalam.",
+            "Mohamed Salah (19') memecah kebuntuan lewat tembakan melengkung kaki kiri dari dalam kotak penalti.",
+            "Leeds mulai berani keluar menekan lewat serangan balik sayap kanan dalam 10 menit terakhir."
+          ]
+        },
+        timeline: [
+          { min: "31'", side: 'away', type: 'yellow', player: 'Ethan Ampadu', detail: 'Menarik jersey' },
+          { min: "19'", side: 'home', type: 'goal', player: 'Mohamed Salah', playerId: 'p-salah', detail: 'Assist: Trent Alexander-Arnold' }
+        ],
+        stats: [
+          { label: 'Possession', home: 68, away: 32, suffix: '%' },
+          { label: 'Total Shots', home: 9, away: 3 },
+          { label: 'Shots on Target', home: 4, away: 1 },
+          { label: 'Corners', home: 5, away: 1 },
+          { label: 'Fouls', home: 4, away: 6 },
+          { label: 'Saves', home: 1, away: 3 }
+        ],
+        h2h: [
+          { date: 'Apr 2025', home: 'Leeds', score: '1 - 3', away: 'Liverpool' },
+          { date: 'Okt 2024', home: 'Liverpool', score: '2 - 0', away: 'Leeds' }
+        ],
+        pollBase: { home: 76, draw: 14, away: 10 }
+      },
+      {
+        id: 'm-ful-bre',
+        date: '2026-12-12',
+        timeWib: '22:00 WIB',
+        league: 'eng.1',
+        homeId: 'fulham',
+        awayId: 'brentford',
+        status: 'UPCOMING',
+        minute: '22:00 WIB',
+        homeScore: null,
+        awayScore: null,
+        bigMatch: false,
+        stadium: 'Craven Cottage',
+        attendance: '-',
+        referee: 'Anthony Taylor',
+        aiSummary: {
+          type: 'PREVIEW',
+          headline: 'AI Match Preview',
+          bullets: [
+            'Derby London Barat ini mempertemukan dua tim papan tengah dengan selisih hanya 1 poin di klasemen.',
+            'Brentford sedang percaya diri usai menahan imbang Arsenal dan Manchester City secara beruntun.',
+            'Key Battle: Duel lini tengah dan efektivitas bola mati kedua tim diprediksi jadi penentu skor ketat.'
+          ]
+        },
+        timeline: [],
+        stats: [],
+        h2h: [
+          { date: 'Mei 2026', home: 'Brentford', score: '1 - 1', away: 'Fulham' },
+          { date: 'Nov 2025', home: 'Fulham', score: '2 - 1', away: 'Brentford' }
+        ],
+        pollBase: { home: 42, draw: 31, away: 27 }
+      },
+      {
+        id: 'm-mad-adh',
+        date: '2026-12-12',
+        timeWib: '15:30 WIB',
+        league: 'idn.1',
+        homeId: 'madura',
+        awayId: 'adhyaksa',
+        status: 'FINISHED',
+        minute: 'FT',
+        homeScore: 2,
+        awayScore: 0,
+        bigMatch: false,
+        stadium: 'Gelora Bangkalan',
+        attendance: '9.420',
+        referee: 'Yudi Nurcahya',
+        aiSummary: {
+          type: 'RECAP',
+          headline: 'AI Post-Match Recap',
+          bullets: [
+            'Madura United tampil dominan di kandang dan mengamankan 3 poin bersih yang menjaga posisi mereka di 4 besar (24 poin).',
+            'Adhyaksa FC sempat menahan gempuran di babak pertama, tapi kehilangan konsentrasi di 20 menit akhir.'
+          ]
+        },
+        timeline: [
+          { min: "82'", side: 'home', type: 'goal', player: 'Lulinha', detail: 'Tembakan jarak dekat' },
+          { min: "64'", side: 'home', type: 'goal', player: 'Maxuel', detail: 'Assist: Lulinha' }
+        ],
+        stats: [
+          { label: 'Possession', home: 61, away: 39, suffix: '%' },
+          { label: 'Total Shots', home: 15, away: 5 },
+          { label: 'Shots on Target', home: 7, away: 1 },
+          { label: 'Corners', home: 6, away: 2 }
+        ],
+        h2h: [],
+        pollBase: { home: 68, draw: 18, away: 14 }
+      },
+      {
+        id: 'm-mci-che',
+        date: '2026-12-13',
+        timeWib: '00:30 WIB',
+        league: 'eng.1',
+        homeId: 'mancity',
+        awayId: 'chelsea',
+        status: 'UPCOMING',
+        minute: '00:30 WIB',
+        homeScore: null,
+        awayScore: null,
+        bigMatch: true,
+        stadium: 'Etihad Stadium',
+        attendance: '-',
+        referee: 'Chris Kavanagh',
+        aiSummary: {
+          type: 'PREVIEW',
+          headline: 'AI Match Preview • Big Match',
+          bullets: [
+            'Duel langsung perebutan puncak klasemen Premier League: Chelsea (33 poin) bertandang ke markas Man City (31 poin).',
+            'Cole Palmer sedang dalam tren terbaiknya usai mencetak gol & assist saat menghajar Liverpool 3-0.',
+            'Key Battle: Bisakah pressing cepat Chelsea mematahkan build-up sabar City di Etihad?'
+          ]
+        },
+        timeline: [],
+        stats: [],
+        h2h: [
+          { date: 'Feb 2026', home: 'Chelsea', score: '2 - 2', away: 'Man City' },
+          { date: 'Agu 2025', home: 'Man City', score: '2 - 1', away: 'Chelsea' }
+        ],
+        pollBase: { home: 46, draw: 24, away: 30 }
+      },
+      {
+        id: 'm-ars-bou',
+        date: '2026-12-13',
+        timeWib: '21:00 WIB',
+        league: 'eng.1',
+        homeId: 'arsenal',
+        awayId: 'bournemouth',
+        status: 'UPCOMING',
+        minute: '21:00 WIB',
+        homeScore: null,
+        awayScore: null,
+        bigMatch: false,
+        stadium: 'Emirates Stadium',
+        attendance: '-',
+        referee: 'Simon Hooper',
+        aiSummary: {
+          type: 'PREVIEW',
+          headline: 'AI Match Preview',
+          bullets: [
+            'Arsenal wajib menang di kandang setelah tertahan imbang oleh Brentford dan Tottenham di dua pekan terakhir.',
+            'Bukayo Saka berpeluang jadi pembeda utama melawan garis pertahanan tinggi Bournemouth.'
+          ]
+        },
+        timeline: [],
+        stats: [],
+        h2h: [
+          { date: 'Mei 2026', home: 'Arsenal', score: '3 - 0', away: 'Bournemouth' }
+        ],
+        pollBase: { home: 74, draw: 16, away: 10 }
+      },
+      {
+        id: 'm-bor-pby',
+        date: '2026-12-13',
+        timeWib: '19:00 WIB',
+        league: 'idn.1',
+        homeId: 'borneo',
+        awayId: 'persebaya',
+        status: 'UPCOMING',
+        minute: '19:00 WIB',
+        homeScore: null,
+        awayScore: null,
+        bigMatch: true,
+        stadium: 'Stadion Batakan',
+        attendance: '-',
+        referee: 'Sance Lawita',
+        aiSummary: {
+          type: 'PREVIEW',
+          headline: 'AI Match Preview',
+          bullets: [
+            'Borneo FC sangat kuat saat tampil di depan pendukung sendiri, sementara Persebaya butuh momentum bangkit usai dua kekalahan beruntun.'
+          ]
+        },
+        timeline: [],
+        stats: [],
+        h2h: [],
+        pollBase: { home: 52, draw: 25, away: 23 }
+      },
+      {
+        id: 'm-pss-psb',
+        date: '2026-12-14',
+        timeWib: '19:00 WIB',
+        league: 'idn.1',
+        homeId: 'pss',
+        awayId: 'persib',
+        status: 'UPCOMING',
+        minute: '19:00 WIB',
+        homeScore: null,
+        awayScore: null,
+        bigMatch: false,
+        stadium: 'Stadion Maguwoharjo',
+        attendance: '-',
+        referee: 'Ryan Nanda',
+        aiSummary: {
+          type: 'PREVIEW',
+          headline: 'AI Match Preview',
+          bullets: [
+            'Persib Bandung berpeluang menembus 3 besar jika mencuri poin penuh di Sleman, sementara PSS berjuang keluar dari zona degradasi.'
+          ]
+        },
+        timeline: [],
+        stats: [],
+        h2h: [],
+        pollBase: { home: 26, draw: 24, away: 50 }
+      },
+      {
+        id: 'm-che-liv-ft',
+        date: '2026-12-11',
+        timeWib: '19:30 WIB',
+        league: 'eng.1',
+        homeId: 'chelsea',
+        awayId: 'liverpool',
+        status: 'FINISHED',
+        minute: 'FT',
+        homeScore: 3,
+        awayScore: 0,
+        bigMatch: true,
+        stadium: 'Stamford Bridge',
+        attendance: '40.180',
+        referee: 'Michael Oliver',
+        aiSummary: {
+          type: 'RECAP',
+          headline: 'AI Post-Match Recap',
+          bullets: [
+            'Chelsea tampil luar biasa klinis di Stamford Bridge dan menaklukkan Liverpool 3-0 tanpa balas.',
+            'Cole Palmer mencetak 1 gol dan 1 assist, memimpin Chelsea kokoh di puncak klasemen sementara.'
+          ]
+        },
+        timeline: [
+          { min: "74'", side: 'home', type: 'goal', player: 'Nicolas Jackson', detail: 'Assist: Cole Palmer' },
+          { min: "49'", side: 'home', type: 'goal', player: 'Cole Palmer', playerId: 'p-palmer', detail: 'Penalti' },
+          { min: "22'", side: 'home', type: 'goal', player: 'Pedro Neto', detail: 'Serangan balik' }
+        ],
+        stats: [
+          { label: 'Possession', home: 48, away: 52, suffix: '%' },
+          { label: 'Total Shots', home: 14, away: 11 },
+          { label: 'Shots on Target', home: 7, away: 2 }
+        ],
+        h2h: [],
+        pollBase: { home: 51, draw: 22, away: 27 }
+      },
+      {
+        id: 'm-tot-ars-ft',
+        date: '2026-12-11',
+        timeWib: '23:30 WIB',
+        league: 'eng.1',
+        homeId: 'tottenham',
+        awayId: 'arsenal',
+        status: 'FINISHED',
+        minute: 'FT',
+        homeScore: 1,
+        awayScore: 1,
+        bigMatch: true,
+        stadium: 'Tottenham Hotspur Stadium',
+        attendance: '61.912',
+        referee: 'Anthony Taylor',
+        aiSummary: {
+          type: 'RECAP',
+          headline: 'AI Post-Match Recap',
+          bullets: [
+            'Derby London Utara berakhir imbang 1-1 dalam tempo tinggi. Arsenal unggul lebih dulu lewat umpan Bukayo Saka sebelum Tottenham menyamakan kedudukan di babak kedua.'
+          ]
+        },
+        timeline: [
+          { min: "68'", side: 'home', type: 'goal', player: 'Son Heung-min', detail: 'Tembakan mendatar' },
+          { min: "34'", side: 'away', type: 'goal', player: 'Kai Havertz', detail: 'Assist: Bukayo Saka' }
+        ],
+        stats: [
+          { label: 'Possession', home: 53, away: 47, suffix: '%' },
+          { label: 'Total Shots', home: 12, away: 13 },
+          { label: 'Shots on Target', home: 4, away: 5 }
+        ],
+        h2h: [],
+        pollBase: { home: 36, draw: 28, away: 36 }
+      }
+    ];
+
+    const STANDINGS = {
+      'idn.1': [
+        { pos: 1, team: 'Dewa United FC', teamId: null, p: 13, w: 8, d: 3, l: 2, gd: '+9', pts: 27 },
+        { pos: 2, team: 'Persija Jakarta', teamId: 'persija', p: 13, w: 8, d: 2, l: 3, gd: '+14', pts: 26 },
+        { pos: 3, team: 'Persita Tangerang', teamId: null, p: 12, w: 7, d: 3, l: 2, gd: '+8', pts: 24 },
+        { pos: 4, team: 'Madura United FC', teamId: 'madura', p: 13, w: 7, d: 3, l: 3, gd: '+7', pts: 24 },
+        { pos: 5, team: 'Bali United FC', teamId: 'bali', p: 13, w: 7, d: 2, l: 4, gd: '+18', pts: 23 },
+        { pos: 6, team: 'Persib Bandung', teamId: 'persib', p: 12, w: 7, d: 1, l: 4, gd: '+8', pts: 22 }
+      ],
+      'eng.1': [
+        { pos: 1, team: 'Chelsea F.C.', teamId: 'chelsea', p: 14, w: 10, d: 3, l: 1, gd: '+19', pts: 33 },
+        { pos: 2, team: 'Manchester City F.C.', teamId: 'mancity', p: 14, w: 9, d: 4, l: 1, gd: '+16', pts: 31 },
+        { pos: 3, team: 'Liverpool F.C.', teamId: 'liverpool', p: 14, w: 9, d: 2, l: 3, gd: '+13', pts: 29 },
+        { pos: 4, team: 'Arsenal F.C.', teamId: 'arsenal', p: 14, w: 8, d: 4, l: 2, gd: '+14', pts: 28 },
+        { pos: 5, team: 'Tottenham Hotspur', teamId: 'tottenham', p: 14, w: 7, d: 3, l: 4, gd: '+7', pts: 24 },
+        { pos: 6, team: 'Brentford F.C.', teamId: 'brentford', p: 14, w: 6, d: 4, l: 4, gd: '+3', pts: 22 }
+      ]
+    };
+
+    const NEWS_ITEMS = [
+      {
+        id: 'n1', category: 'Match Report', teamId: 'persija', source: 'RSS • Bola.com', time: '12 menit lalu',
+        title: 'Witan Sulaeman Bawa Persija Berbalik Unggul atas Bali United di JIS',
+        aiTag: 'Live Momentum',
+        summary: 'Persija Jakarta tampil agresif di babak kedua dan membalikkan keadaan menjadi 2-1 lewat penyelesaian cepat Witan Sulaeman.'
+      },
+      {
+        id: 'n2', category: 'Preview', teamId: 'mancity', source: 'RSS • ESPN FC', time: '1 jam lalu',
+        title: 'Man City vs Chelsea: Ujian Puncak Klasemen di Etihad Dini Hari Nanti',
+        aiTag: 'Big Match',
+        summary: 'Chelsea datang dengan modal kemenangan telak 3-0 atas Liverpool, sementara City belum terkalahkan di kandang musim ini.'
+      },
+      {
+        id: 'n3', category: 'Injury Update', teamId: 'arsenal', source: 'RSS • BBC Sport', time: '2 jam lalu',
+        title: 'Arteta Pastikan Bukayo Saka Fit Penuh Jelang Laga Kontra Bournemouth',
+        aiTag: 'Key Player',
+        summary: 'Arsenal mendapat angin segar jelang laga Minggu malam WIB setelah Saka menyelesaikan sesi latihan penuh tanpa kendala.'
+      },
+      {
+        id: 'n4', category: 'Transfer Rumor', teamId: 'persib', source: 'RSS • DetikSport', time: '4 jam lalu',
+        title: 'Persib Bandung Pantau Gelandang Asing Baru untuk Putaran Kedua Liga Super',
+        aiTag: 'Early Rumor',
+        summary: 'Manajemen Persib dikabarkan sedang mengevaluasi opsi tambahan di lini tengah untuk menjaga konsistensi perburuan gelar.'
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE (with safe localStorage persistence)
+    // =========================================================================
+    const defaultState = {
+      view: 'matches',
+      selectedDate: '2026-12-12',
+      matchFilter: 'all',
+      pinnedMatchIds: ['m-psj-bal', 'm-liv-lee'],
+      favoriteTeamIds: ['persija', 'arsenal'],
+      reminderMatchIds: ['m-mci-che'],
+      activeMatchId: 'm-psj-bal',
+      matchTab: 'overview',
+      activeTeamId: 'persija',
+      teamTab: 'overview',
+      activePlayerId: 'p-gustavo',
+      activeLeagueId: 'idn.1',
+      leagueTab: 'standings',
+      newsFilter: 'all',
+      isVipUser: true,
+      waQuietHours: true,
+      waPresets: {
+        favGoalRed: true,
+        bigMatchDraw75: true,
+        pinnedKickoff15: false
+      },
+      waCustomRules: [
+        { id: 'r1', target: 'Big Match', event: "Imbang menit 75'+", enabled: true },
+        { id: 'r2', target: 'Tim Favorit', event: 'Gol / Kartu Merah', enabled: true }
+      ],
+      aiBriefCollapsed: false,
+      catchMeUpOpen: false,
+      spoilerFree: false,
+      comparePlayerId: '',
+      cmdMode: 'search',
+      cmdQuery: '',
+      userPolls: {},
+      copilotOpen: false,
+      copilotMessages: [
+        {
+          role: 'ai',
+          text: 'Halo! Aku AI Football Copilot. Kamu bisa tanya jadwal WIB, perbandingan tim, klasemen, atau ringkasan laga live—semua langsung dari data aplikasi ini.',
+          card: null
+        }
+      ]
+    };
+
+    let state = { ...defaultState };
+    try {
+      const saved = localStorage.getItem('pitchpulse_proto_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        state = { ...defaultState, ...parsed, copilotOpen: false };
+      }
+    } catch (e) {}
+
+    function saveState() {
+      try {
+        localStorage.setItem('pitchpulse_proto_v1', JSON.stringify({
+          pinnedMatchIds: state.pinnedMatchIds,
+          favoriteTeamIds: state.favoriteTeamIds,
+          reminderMatchIds: state.reminderMatchIds,
+          userPolls: state.userPolls,
+          aiBriefCollapsed: state.aiBriefCollapsed,
+          spoilerFree: state.spoilerFree
+        }));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. UI HELPERS (Club Crest SVG, Toasts, Formatters)
+    // =========================================================================
+    function clubBadge(teamId, size = 28) {
+      const t = TEAMS[teamId] || { short: 'FC', color: '#475569', accent: '#94A3B8' };
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0" aria-hidden="true">
+          <path d="M18 3L31 8V18C31 25.5 25.2 31.2 18 33C10.8 31.2 5 25.5 5 18V8L18 3Z" fill="${t.color}" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+          <path d="M18 3L31 8V18C31 25.5 25.2 31.2 18 33V3Z" fill="${t.accent}" fill-opacity="0.18"/>
+          <text x="18" y="21.5" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="800" font-family="Inter, sans-serif">${t.short}</text>
+        </svg>
+      `;
+    }
+
+    function formBadgesHtml(form = []) {
+      const colors = {
+        W: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+        D: 'bg-gray-500/20 text-gray-300 border-gray-500/30',
+        L: 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+      };
+      return form.map(r => `<span class="w-5 h-5 rounded-md border text-[10px] font-bold inline-flex items-center justify-center ${colors[r] || ''}">${r}</span>`).join('');
+    }
+
+    function showToast(message) {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'bg-elevated border border-emerald-500/40 text-gray-100 text-xs font-medium px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 transition-all';
+      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>${message}</span>`;
+      box.innerHTML = '';
+      box.appendChild(el);
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { box.innerHTML = ''; }, 2400);
+    }
+
+    const activeCharts = {};
+    function destroyCharts() {
+      Object.values(activeCharts).forEach(ch => { try { ch.destroy(); } catch (e) {} });
+      Object.keys(activeCharts).forEach(k => delete activeCharts[k]);
+    }
+
+    function downloadMatchIcs(matchId) {
+      const m = MATCHES.find(x => x.id === matchId);
+      if (!m) return;
+      const h = TEAMS[m.homeId], a = TEAMS[m.awayId], lg = LEAGUES[m.league];
+      const [hh, mm] = (m.timeWib.replace(' WIB', '').split(':'));
+      const dStr = m.date.replace(/-/g, '');
+      const startH = String((parseInt(hh || '19', 10) - 7 + 24) % 24).padStart(2, '0');
+      const endH = String((parseInt(startH, 10) + 2) % 24).padStart(2, '0');
+      const ics = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//PitchPulse//Football Superapp//ID',
+        'BEGIN:VEVENT',
+        `UID:${m.id}@pitchpulse.app`,
+        `DTSTART:${dStr}T${startH}${mm || '00'}00Z`,
+        `DTEND:${dStr}T${endH}${mm || '00'}00Z`,
+        `SUMMARY:${h.name} vs ${a.name} (${lg.name})`,
+        `LOCATION:${m.stadium}`,
+        `DESCRIPTION:Siaran: ${lg.broadcast} | Kickoff: ${m.timeWib}`,
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${h.short.toLowerCase()}-vs-${a.short.toLowerCase()}.ics`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+      showToast(`Jadwal ${h.short} vs ${a.short} (.ics) diunduh`);
+    }
+
+    function displayScore(m, val) {
+      if (val === null || val === undefined) return '';
+      if (state.spoilerFree && m.status === 'FINISHED') return '•';
+      return String(val);
+    }
+
+    // =========================================================================
+    // 4. RENDER SHARED COMPONENTS (Nav, Pinned Bar, AI Daily Brief)
+    // =========================================================================
+    function renderNavigation() {
+      const items = [
+        { id: 'matches', label: 'Matches', icon: 'calendar-days' },
+        { id: 'live-wall', label: 'Live Wall', icon: 'layout-grid' },
+        { id: 'my-teams', label: 'My Teams', icon: 'star' },
+        { id: 'leagues', label: 'Leagues', icon: 'trophy' },
+        { id: 'news', label: 'News', icon: 'newspaper' }
+      ];
+      const activeGroup = ['match-detail'].includes(state.view) ? 'matches'
+        : ['team-detail', 'player-detail'].includes(state.view) ? 'my-teams'
+        : state.view;
+
+      document.getElementById('desktop-nav').innerHTML = items.map(it => {
+        const active = activeGroup === it.id;
+        return `
+          <button data-action="nav" data-view="${it.id}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${active ? 'bg-elevated text-white border border-line' : 'text-gray-400 hover:text-gray-200 hover:bg-surface'}">
+            <i data-lucide="${it.icon}" class="w-4 h-4 ${active ? 'text-emerald-400' : ''}"></i>
+            <span>${it.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      const mobileItems = items.filter(i => i.id !== 'live-wall');
+      document.getElementById('mobile-bottom-nav').innerHTML = mobileItems.map(it => {
+        const active = activeGroup === it.id;
+        return `
+          <button data-action="nav" data-view="${it.id}" class="flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition ${active ? 'text-emerald-400' : 'text-gray-400'}">
+            <i data-lucide="${it.icon}" class="w-5 h-5"></i>
+            <span>${it.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      // Sidebar favorite teams
+      const favBox = document.getElementById('sidebar-fav-teams');
+      if (state.favoriteTeamIds.length === 0) {
+        favBox.innerHTML = `<div class="px-2 text-xs text-gray-500">Belum ada tim favorit.</div>`;
+      } else {
+        favBox.innerHTML = state.favoriteTeamIds.map(tid => {
+          const t = TEAMS[tid];
+          if (!t) return '';
+          return `
+            <button data-action="open-team" data-team="${t.id}" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-surface text-left transition">
+              ${clubBadge(t.id, 22)}
+              <span class="text-xs font-medium text-gray-200 truncate">${t.name}</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderPinnedBars() {
+      const pinnedMatches = state.pinnedMatchIds.map(id => MATCHES.find(m => m.id === id)).filter(Boolean);
+      document.getElementById('rail-pinned-count').textContent = pinnedMatches.length;
+
+      // Mobile sticky bar
+      const mob = document.getElementById('mobile-pinned-bar');
+      if (pinnedMatches.length === 0) {
+        mob.innerHTML = `
+          <div class="flex items-center justify-between text-[11px] text-gray-400 py-0.5">
+            <span class="flex items-center gap-1.5"><i data-lucide="pin" class="w-3.5 h-3.5 text-gray-500"></i> Belum ada match di-pin</span>
+            <span class="text-gray-500">Tap ikon pin di jadwal</span>
+          </div>
+        `;
+      } else {
+        mob.innerHTML = `
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            ${pinnedMatches.map(m => {
+              const h = TEAMS[m.homeId], a = TEAMS[m.awayId];
+              const isLive = m.status === 'LIVE';
+              return `
+                <div class="shrink-0 flex items-center gap-2 bg-elevated/90 border ${isLive ? 'border-emerald-500/40' : 'border-line'} rounded-xl px-2.5 py-1.5">
+                  <button data-action="open-match" data-match="${m.id}" class="flex items-center gap-2 text-left">
+                    ${isLive ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span>` : ''}
+                    <span class="text-[11px] font-semibold text-gray-200">${h.short}</span>
+                    <span class="text-xs font-bold tabular-nums ${isLive ? 'text-emerald-400' : 'text-white'}">${m.status === 'UPCOMING' ? 'vs' : `${m.homeScore}-${m.awayScore}`}</span>
+                    <span class="text-[11px] font-semibold text-gray-200">${a.short}</span>
+                    <span class="text-[10px] tabular-nums ${isLive ? 'text-emerald-400 font-semibold' : 'text-gray-400'}">${m.minute}</span>
+                  </button>
+                  <button data-action="toggle-pin" data-match="${m.id}" class="text-gray-500 hover:text-gray-200 p-0.5" aria-label="Unpin">
+                    <i data-lucide="x" class="w-3 h-3"></i>
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      // Desktop right rail pinned list
+      const desk = document.getElementById('desktop-pinned-list');
+      if (pinnedMatches.length === 0) {
+        desk.innerHTML = `
+          <div class="text-center py-5 px-3 rounded-xl bg-bg/60 border border-dashed border-line">
+            <i data-lucide="pin" class="w-5 h-5 text-gray-500 mx-auto mb-1.5"></i>
+            <p class="text-xs text-gray-400">Belum ada laga yang di-pin.</p>
+            <p class="text-[11px] text-gray-500 mt-0.5">Klik ikon pin di match card untuk memantau skor langsung di sini.</p>
+          </div>
+        `;
+      } else {
+        desk.innerHTML = pinnedMatches.map(m => {
+          const h = TEAMS[m.homeId], a = TEAMS[m.awayId];
+          const isLive = m.status === 'LIVE';
+          return `
+            <div class="rounded-xl bg-elevated/60 hover:bg-elevated border ${isLive ? 'border-emerald-500/35' : 'border-line'} p-3 transition">
+              <div class="flex items-center justify-between text-[10px] mb-2">
+                <span class="flex items-center gap-1.5 font-semibold ${isLive ? 'text-emerald-400' : 'text-gray-400'} tabular-nums">
+                  ${isLive ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> LIVE ' : ''}${m.minute}
+                </span>
+                <button data-action="toggle-pin" data-match="${m.id}" class="text-gray-400 hover:text-white" title="Lepas pin">
+                  <i data-lucide="pin-off" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              <button data-action="open-match" data-match="${m.id}" class="w-full space-y-1.5 text-left">
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-xs font-medium text-gray-100">${clubBadge(h.id, 18)} ${h.name}</span>
+                  <span class="text-xs font-bold tabular-nums">${m.homeScore ?? '-'}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-xs font-medium text-gray-100">${clubBadge(a.id, 18)} ${a.name}</span>
+                  <span class="text-xs font-bold tabular-nums">${m.awayScore ?? '-'}</span>
+                </div>
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function aiDailyBriefHtml(compact = false) {
+      const favNames = state.favoriteTeamIds.map(id => TEAMS[id]?.name).filter(Boolean);
+      const subtitle = favNames.length ? `Khusus ${favNames.slice(0, 2).join(' & ')}` : 'Sorotan Matchday Hari Ini';
+      const bullets = [];
+      if (state.favoriteTeamIds.includes('persija')) {
+        bullets.push("<strong>Persija Jakarta</strong> sedang unggul 2-1 atas Bali United (67') di JIS—kemenangan membawa mereka ke puncak Liga Super.");
+      }
+      if (state.favoriteTeamIds.includes('arsenal')) {
+        bullets.push("<strong>Arsenal</strong> menjamu Bournemouth besok (21:00 WIB) dengan Bukayo Saka dikonfirmasi fit penuh.");
+      }
+      bullets.push("<strong>Big Match Dini Hari:</strong> Man City vs Chelsea (00:30 WIB) memperebutkan posisi #1 Premier League.");
+
+      return `
+        <div class="rounded-2xl ai-border p-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-violet-400 shrink-0"></i>
+              <div>
+                <div class="text-xs font-semibold text-violet-200">AI Daily Brief</div>
+                <div class="text-[10px] text-violet-300/75">${subtitle}</div>
+              </div>
+            </div>
+            <button data-action="toggle-ai-brief" class="text-violet-300/80 hover:text-white p-1 rounded-lg transition" aria-label="Toggle AI Brief">
+              <i data-lucide="${state.aiBriefCollapsed ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
+            </button>
+          </div>
+          ${state.aiBriefCollapsed ? '' : `
+            <ul class="mt-3 space-y-2 text-xs text-gray-200/95 leading-relaxed">
+              ${bullets.slice(0, compact ? 3 : 3).map(b => `<li class="flex gap-2"><span class="text-violet-400 mt-0.5">•</span><span>${b}</span></li>`).join('')}
+            </ul>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. MAIN VIEWS (Matchday Hub, Match Center, Team Page, Player Page, etc.)
+    // =========================================================================
+    function renderMatchesView() {
+      const dates = [
+        { id: '2026-12-11', top: 'Jum', num: '11 Des', label: 'Kemarin' },
+        { id: '2026-12-12', top: 'Sab', num: '12 Des', label: 'Hari Ini' },
+        { id: '2026-12-13', top: 'Min', num: '13 Des', label: 'Besok' },
+        { id: '2026-12-14', top: 'Sen', num: '14 Des', label: 'Senin' }
+      ];
+
+      const liveCount = MATCHES.filter(m => m.status === 'LIVE').length;
+      const filters = [
+        { id: 'all', label: 'All' },
+        { id: 'live', label: `Live (${liveCount})` },
+        { id: 'pinned', label: `Pinned (${state.pinnedMatchIds.length})` },
+        { id: 'my-teams', label: 'My Teams' },
+        { id: 'big-match', label: 'Big Match' }
+      ];
+
+      let list = MATCHES.filter(m => {
+        if (state.matchFilter === 'live') return m.status === 'LIVE';
+        if (state.matchFilter === 'pinned') return state.pinnedMatchIds.includes(m.id);
+        if (state.matchFilter === 'my-teams') return state.favoriteTeamIds.includes(m.homeId) || state.favoriteTeamIds.includes(m.awayId);
+        if (state.matchFilter === 'big-match') return m.bigMatch;
+        return m.date === state.selectedDate;
+      });
+
+      // Group by league
+      const grouped = {};
+      list.forEach(m => {
+        if (!grouped[m.league]) grouped[m.league] = [];
+        grouped[m.league].push(m);
+      });
+
+      const matchGroupsHtml = Object.keys(grouped).length === 0 ? `
+        <div class="rounded-2xl bg-surface border border-line p-8 text-center">
+          <i data-lucide="calendar-x" class="w-8 h-8 text-gray-500 mx-auto mb-2.5"></i>
+          <div class="text-sm font-semibold text-gray-200">Tidak ada pertandingan di filter ini</div>
+          <p class="text-xs text-gray-400 mt-1 mb-4">Coba ganti tanggal atau lihat seluruh laga hari ini.</p>
+          <button data-action="set-filter" data-filter="all" class="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-xs font-semibold hover:bg-emerald-500/25 transition">
+            Lihat Semua Jadwal
+          </button>
+        </div>
+      ` : Object.entries(grouped).map(([lid, matches]) => {
+        const lg = LEAGUES[lid];
+        return `
+          <section class="rounded-2xl bg-surface border border-line overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-line bg-elevated/40">
+              <button data-action="open-league" data-league="${lid}" class="flex items-center gap-2 text-left hover:text-emerald-400 transition">
+                <span class="text-base">${lg.flag}</span>
+                <span class="text-xs font-semibold tracking-tight">${lg.name}</span>
+                <span class="text-[11px] text-gray-500">• ${lg.country}</span>
+              </button>
+              <button data-action="open-league" data-league="${lid}" class="text-[11px] text-gray-400 hover:text-white flex items-center gap-1">
+                <span>Klasemen</span>
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="divide-y divide-line/70">
+              ${matches.map(m => renderMatchRow(m)).join('')}
+            </div>
+          </section>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-4">
+          <!-- Date Strip -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            ${dates.map(d => {
+              const active = state.matchFilter === 'all' && state.selectedDate === d.id;
+              return `
+                <button data-action="set-date" data-date="${d.id}" class="shrink-0 px-3.5 py-2 rounded-xl border text-center transition min-w-[82px] ${active ? 'bg-elevated border-emerald-500/50 text-white' : 'bg-surface border-line text-gray-400 hover:text-gray-200'}">
+                  <div class="text-[10px] uppercase tracking-wider ${active ? 'text-emerald-400 font-semibold' : 'text-gray-500'}">${d.label}</div>
+                  <div class="text-xs font-semibold tabular-nums mt-0.5">${d.num}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Filter Pills -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            ${filters.map(f => {
+              const active = state.matchFilter === f.id;
+              return `
+                <button data-action="set-filter" data-filter="${f.id}" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${active ? 'bg-emerald-500 text-bg border-emerald-400 font-semibold' : 'bg-surface text-gray-300 border-line hover:bg-elevated'}">
+                  ${f.label}
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Mobile AI Daily Brief -->
+          <div class="lg:hidden">
+            ${aiDailyBriefHtml(true)}
+          </div>
+
+          <!-- Match Groups -->
+          <div class="space-y-4">${matchGroupsHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderMatchRow(m) {
+      const h = TEAMS[m.homeId], a = TEAMS[m.awayId];
+      const isLive = m.status === 'LIVE';
+      const isPinned = state.pinnedMatchIds.includes(m.id);
+      const hasReminder = state.reminderMatchIds.includes(m.id);
+      const lg = LEAGUES[m.league];
+
+      return `
+        <div class="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3 hover:bg-elevated/45 transition">
+          <!-- Status / Time -->
+          <button data-action="open-match" data-match="${m.id}" class="w-16 sm:w-20 shrink-0 text-left">
+            ${isLive ? `
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 tabular-nums">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span>${m.minute}
+              </span>
+            ` : m.status === 'FINISHED' ? `
+              <span class="text-xs font-semibold text-gray-400 tabular-nums">FT</span>
+            ` : `
+              <span class="text-xs font-semibold text-gray-200 tabular-nums">${m.timeWib.replace(' WIB', '')}</span>
+              <div class="text-[10px] text-gray-500">WIB</div>
+            `}
+            ${m.bigMatch ? `<div class="mt-1 inline-block text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25">BIG</div>` : ''}
+          </button>
+
+          <!-- Teams & Scores -->
+          <button data-action="open-match" data-match="${m.id}" class="flex-1 min-w-0 space-y-1.5 text-left">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                ${clubBadge(h.id, 22)}
+                <span class="text-xs sm:text-sm font-medium truncate ${state.favoriteTeamIds.includes(h.id) ? 'text-white font-semibold' : 'text-gray-200'}">${h.name}</span>
+              </div>
+              <span class="text-sm font-bold tabular-nums ${isLive ? 'text-emerald-400' : 'text-white'}">${displayScore(m, m.homeScore)}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                ${clubBadge(a.id, 22)}
+                <span class="text-xs sm:text-sm font-medium truncate ${state.favoriteTeamIds.includes(a.id) ? 'text-white font-semibold' : 'text-gray-200'}">${a.name}</span>
+              </div>
+              <span class="text-sm font-bold tabular-nums ${isLive ? 'text-emerald-400' : 'text-white'}">${displayScore(m, m.awayScore)}</span>
+            </div>
+            <div class="flex items-center gap-1.5 pt-0.5 text-[10px] text-gray-500">
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-bg/80 border border-line/80 text-gray-400">📺 ${lg.broadcast}</span>
+              ${state.spoilerFree && m.status === 'FINISHED' ? '<span class="text-amber-400/90">Spoiler-Free</span>' : ''}
+            </div>
+          </button>
+
+          <!-- Quick Actions: Pin & Reminder -->
+          <div class="flex items-center gap-1 shrink-0 pl-1 border-l border-line/60">
+            <button data-action="toggle-pin" data-match="${m.id}" class="p-2 rounded-lg transition ${isPinned ? 'text-emerald-400 bg-emerald-500/15' : 'text-gray-500 hover:text-gray-200 hover:bg-elevated'}" title="${isPinned ? 'Lepas Pin' : 'Pin Match'}">
+              <i data-lucide="pin" class="w-4 h-4"></i>
+            </button>
+            <button data-action="toggle-reminder" data-match="${m.id}" class="p-2 rounded-lg transition ${hasReminder ? 'text-amber-400 bg-amber-500/15' : 'text-gray-500 hover:text-gray-200 hover:bg-elevated'}" title="Pengingat Laga">
+              <i data-lucide="${hasReminder ? 'bell-ring' : 'bell'}" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMatchDetailView() {
+      const m = MATCHES.find(x => x.id === state.activeMatchId) || MATCHES[0];
+      const h = TEAMS[m.homeId], a = TEAMS[m.awayId], lg = LEAGUES[m.league];
+      const isLive = m.status === 'LIVE';
+      const isPinned = state.pinnedMatchIds.includes(m.id);
+      const hasReminder = state.reminderMatchIds.includes(m.id);
+
+      const tabs = [
+        { id: 'overview', label: 'Overview' },
+        { id: 'lineups', label: 'Lineups' },
+        { id: 'stats', label: 'Stats' },
+        { id: 'h2h', label: 'H2H & Form' },
+        { id: 'highlights', label: 'Highlights' }
+      ];
+
+      let tabBody = '';
+      if (state.matchTab === 'overview') {
+        const userVote = state.userPolls[m.id];
+        const poll = { ...m.pollBase };
+        if (userVote) poll[userVote] = Math.min(90, poll[userVote] + 2);
+        const total = poll.home + poll.draw + poll.away;
+        const pH = Math.round((poll.home / total) * 100);
+        const pD = Math.round((poll.draw / total) * 100);
+        const pA = 100 - pH - pD;
+
+        const pitchStatusBadge = isLive
+          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold tabular-nums"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> LIVE TRACKER</span>`
+          : (m.status === 'FINISHED'
+            ? `<span class="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] font-bold">FT REPLAY</span>`
+            : `<span class="px-2 py-0.5 rounded-lg bg-elevated border border-line text-gray-300 text-[10px] font-bold">PRE-MATCH</span>`);
+
+        tabBody = `
+          <div class="space-y-4">
+            <!-- Autonomous Real-Time 2D Match Tracker (ESPN GameCast Style, Non-Clickable) -->
+            <div class="rounded-2xl bg-surface border border-line overflow-hidden">
+              <div class="px-4 py-3 border-b border-line bg-bg/75 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${pitchStatusBadge}
+                  <div class="min-w-0">
+                    <div id="live-pitch-headline" class="text-xs font-bold text-white truncate">
+                      ${isLive ? `${h.short} membangun serangan...` : (m.status === 'FINISHED' ? `Ringkasan Zona Akhir • ${h.short} vs ${a.short}` : `Formasi Awal • Kick-Off ${m.timeWib}`)}
+                    </div>
+                    <div id="live-pitch-subtext" class="text-[10px] text-gray-400 truncate mt-0.5">
+                      ${isLive ? 'Sinkronisasi real-time otomatis (Event-Driven)' : m.stadium}
+                    </div>
+                  </div>
+                </div>
+                <span id="live-pitch-zone" class="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-elevated border border-line text-emerald-300 font-semibold tabular-nums">
+                  ${isLive ? `${h.short} Possession` : (m.status === 'FINISHED' ? 'Full Time' : 'Waiting Kick-Off')}
+                </span>
+              </div>
+
+              <!-- Animated 2D Pitch Stage -->
+              <div class="p-3.5 sm:p-4 bg-[#080D15]">
+                <div id="live-2d-pitch" class="relative w-full aspect-[16/10] max-h-[300px] mx-auto rounded-xl bg-[#0d1d1a] border border-emerald-500/30 overflow-hidden select-none pointer-events-none">
+                  <!-- Attacking Zone Glow -->
+                  <div id="live-zone-glow" class="absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-emerald-500/20 to-transparent transition-all duration-1000 opacity-0"></div>
+
+                  <!-- Pitch Markings & Dynamic Vector Lines -->
+                  <svg id="live-2d-svg" viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full">
+                    <rect x="2" y="4" width="96" height="92" fill="none" stroke="rgba(16,185,129,0.4)" stroke-width="0.6" />
+                    <line x1="50" y1="4" x2="50" y2="96" stroke="rgba(16,185,129,0.35)" stroke-width="0.5" />
+                    <circle cx="50" cy="50" r="11" fill="none" stroke="rgba(16,185,129,0.35)" stroke-width="0.5" />
+                    <rect x="2" y="24" width="15" height="52" fill="none" stroke="rgba(16,185,129,0.35)" stroke-width="0.5" />
+                    <rect x="83" y="24" width="15" height="52" fill="none" stroke="rgba(16,185,129,0.35)" stroke-width="0.5" />
+                    <g id="live-2d-pass-group"></g>
+                    <path id="live-2d-ball-trail" d="" fill="none" stroke="#10B981" stroke-width="1.15" stroke-linecap="round" stroke-dasharray="2.4,1.6" class="dash-flow" opacity="0" />
+                  </svg>
+
+                  <!-- 22 Animated Player Nodes -->
+                  <div id="live-2d-players" class="absolute inset-0"></div>
+
+                  <!-- Animated Live Ball with Pulse Ring -->
+                  <div id="live-2d-ball" style="left:50%; top:50%;" class="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-700 ease-out">
+                    <span id="live-2d-ball-ring" class="absolute inset-0 -m-2 rounded-full bg-emerald-400/35 animate-ping"></span>
+                    <span class="relative block w-3 h-3 rounded-full bg-white shadow-[0_0_12px_rgba(255,255,255,0.95)] border border-emerald-400"></span>
+                  </div>
+
+                  <!-- Subtle Floating Action Pill Inside Pitch (ESPN Style) -->
+                  <div id="live-2d-action-toast" class="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-bg/85 backdrop-blur-md border border-emerald-500/40 text-[10px] font-bold text-white whitespace-nowrap shadow-lg transition-all duration-500">
+                    ${isLive ? `⚡ ${h.short} Build-Up Play` : (m.status === 'FINISHED' ? `FT • ${h.short} ${m.homeScore} - ${m.awayScore} ${a.short}` : `Kick-Off ${m.timeWib}`)}
+                  </div>
+                </div>
+              </div>
+
+              <div class="px-4 py-2.5 bg-bg/75 border-t border-line flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
+                <div class="flex items-center gap-3">
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> ${h.short} (${m.lineups ? m.lineups.homeFormation : '4-3-3'})</span>
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> ${a.short} (${m.lineups ? m.lineups.awayFormation : '4-2-3-1'})</span>
+                </div>
+                <span class="text-[10px] text-gray-400">${isLive ? 'Auto-live • Tanpa perlu klik' : 'Tactical Overview'}</span>
+              </div>
+            </div>
+            ${MATCH_MOMENTUM[m.id] ? `
+              <div class="rounded-2xl bg-surface border border-line p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <div>
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Match Momentum (Event-Based)</h3>
+                    <p class="text-[10px] text-gray-500 mt-0.5">Atas: ${h.short} (Hijau) • Bawah: ${a.short} (Biru)</p>
+                  </div>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-elevated border border-line text-gray-300">Interval 5'</span>
+                </div>
+                <div class="relative h-44 w-full">
+                  <canvas id="momentum-chart"></canvas>
+                </div>
+              </div>
+            ` : ''}
+            <!-- Timeline -->
+            <div class="rounded-2xl bg-surface border border-line p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3.5">Match Timeline</h3>
+              ${m.timeline.length === 0 ? `
+                <div class="text-xs text-gray-400 py-4 text-center">Pertandingan belum dimulai. Kronologi gol, kartu, dan pergantian pemain akan muncul di sini saat kick-off.</div>
+              ` : `
+                <div class="space-y-3">
+                  ${m.timeline.map(ev => {
+                    const icon = ev.type === 'goal' ? '⚽' : ev.type === 'yellow' ? '🟨' : '🔄';
+                    const isHome = ev.side === 'home';
+                    const playerHtml = ev.playerId
+                      ? `<button data-action="open-player-sheet" data-player="${ev.playerId}" class="font-semibold text-gray-100 hover:text-emerald-400 underline decoration-dotted underline-offset-2">${ev.player}</button>`
+                      : `<span class="font-semibold text-gray-100">${ev.player}</span>`;
+                    return `
+                      <div class="flex items-center gap-3 text-xs">
+                        <div class="flex-1 ${isHome ? 'text-right' : 'text-right opacity-0 pointer-events-none'}">
+                          ${isHome ? `<div>${playerHtml}</div><div class="text-[11px] text-gray-400">${ev.detail}</div>` : ''}
+                        </div>
+                        <div class="shrink-0 w-14 flex flex-col items-center">
+                          <span class="px-2 py-0.5 rounded-full bg-elevated border border-line text-[11px] font-bold tabular-nums text-emerald-400">${ev.min}</span>
+                          <span class="text-xs mt-0.5">${icon}</span>
+                        </div>
+                        <div class="flex-1 ${!isHome ? 'text-left' : 'text-left opacity-0 pointer-events-none'}">
+                          ${!isHome ? `<div>${playerHtml}</div><div class="text-[11px] text-gray-400">${ev.detail}</div>` : ''}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <!-- Match Poll -->
+            <div class="rounded-2xl bg-surface border border-line p-4">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Siapa yang Menang?</h3>
+                <span class="text-[11px] text-gray-500">${userVote ? 'Suaramu tercatat' : 'Tap untuk vote'}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                ${[
+                  { key: 'home', label: h.short, pct: pH },
+                  { key: 'draw', label: 'Seri', pct: pD },
+                  { key: 'away', label: a.short, pct: pA }
+                ].map(opt => `
+                  <button data-action="vote-poll" data-match="${m.id}" data-choice="${opt.key}" class="rounded-xl p-2.5 border text-center transition ${userVote === opt.key ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-elevated/70 border-line hover:bg-elevated text-gray-200'}">
+                    <div class="text-xs font-semibold">${opt.label}</div>
+                    <div class="text-sm font-bold tabular-nums mt-0.5">${opt.pct}%</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.matchTab === 'lineups') {
+        if (!m.lineups) {
+          tabBody = `
+            <div class="rounded-2xl bg-surface border border-line p-6 text-center">
+              <i data-lucide="users" class="w-7 h-7 text-gray-500 mx-auto mb-2"></i>
+              <div class="text-sm font-semibold text-gray-200">Lineup Resmi Belum Tersedia</div>
+              <p class="text-xs text-gray-400 mt-1">Susunan pemain biasanya diumumkan 60 menit sebelum kick-off (graceful fallback untuk laga yang belum memiliki data formasi 2D).</p>
+            </div>
+          `;
+        } else {
+          tabBody = `
+            <div class="rounded-2xl bg-surface border border-line p-4 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-gray-200">${h.short} (${m.lineups.homeFormation})</span>
+                <span class="text-[11px] text-gray-400">Tap pemain untuk profil cepat</span>
+                <span class="font-semibold text-gray-200">${a.short} (${m.lineups.awayFormation})</span>
+              </div>
+              <div class="relative w-full h-[420px] sm:h-[460px] rounded-2xl pitch-bg border border-emerald-400/25 overflow-hidden">
+                <!-- Pitch lines -->
+                <div class="absolute inset-x-0 top-1/2 h-px bg-white/20"></div>
+                <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border border-white/20"></div>
+                <div class="absolute top-0 left-1/2 -translate-x-1/2 w-40 h-14 border-b border-x border-white/20"></div>
+                <div class="absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-14 border-t border-x border-white/20"></div>
+
+                <!-- Away XI (top half) -->
+                ${m.lineups.awayXI.map(p => `
+                  <button ${p.id ? `data-action="open-player-sheet" data-player="${p.id}"` : `data-action="player-toast" data-name="${p.name}"`} style="left:${p.x}%; top:${p.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group">
+                    <span class="w-7 h-7 rounded-full bg-slate-900 border-2 ${p.id ? 'border-amber-400' : 'border-white/70'} text-[10px] font-bold text-white flex items-center justify-center shadow group-hover:scale-110 transition tabular-nums">${p.num}</span>
+                    <span class="mt-0.5 px-1.5 py-0.5 rounded bg-black/65 text-[9px] text-white font-medium whitespace-nowrap">${p.name}</span>
+                  </button>
+                `).join('')}
+
+                <!-- Home XI (bottom half) -->
+                ${m.lineups.homeXI.map(p => `
+                  <button ${p.id ? `data-action="open-player-sheet" data-player="${p.id}"` : `data-action="player-toast" data-name="${p.name}"`} style="left:${p.x}%; top:${p.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group">
+                    <span class="w-7 h-7 rounded-full bg-red-600 border-2 ${p.id ? 'border-emerald-300' : 'border-white/80'} text-[10px] font-bold text-white flex items-center justify-center shadow group-hover:scale-110 transition tabular-nums">${p.num}</span>
+                    <span class="mt-0.5 px-1.5 py-0.5 rounded bg-black/65 text-[9px] text-white font-medium whitespace-nowrap">${p.name}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+      } else if (state.matchTab === 'stats') {
+        tabBody = `
+          <div class="rounded-2xl bg-surface border border-line p-4 space-y-4">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Team Statistics</h3>
+            ${m.stats.length === 0 ? `
+              <div class="text-xs text-gray-400 py-5 text-center">Statistik pertandingan akan tersedia begitu laga dimulai.</div>
+            ` : m.stats.map(st => {
+              const sum = (st.home + st.away) || 1;
+              const hPct = Math.round((st.home / sum) * 100);
+              const aPct = 100 - hPct;
+              const suf = st.suffix || '';
+              return `
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between text-xs tabular-nums">
+                    <span class="font-bold ${st.home >= st.away ? 'text-emerald-400' : 'text-gray-300'}">${st.home}${suf}</span>
+                    <span class="text-gray-400">${st.label}</span>
+                    <span class="font-bold ${st.away > st.home ? 'text-emerald-400' : 'text-gray-300'}">${st.away}${suf}</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-elevated overflow-hidden flex gap-0.5">
+                    <div style="width:${hPct}%" class="bg-emerald-500 rounded-l-full"></div>
+                    <div style="width:${aPct}%" class="bg-sky-500 rounded-r-full"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (state.matchTab === 'h2h') {
+        tabBody = `
+          <div class="space-y-4">
+            <div class="rounded-2xl bg-surface border border-line p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">5 Laga Terakhir (Form)</h3>
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-xs font-semibold">${clubBadge(h.id, 22)} ${h.name}</span>
+                  <div class="flex gap-1">${formBadgesHtml(h.form)}</div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-xs font-semibold">${clubBadge(a.id, 22)} ${a.name}</span>
+                  <div class="flex gap-1">${formBadgesHtml(a.form)}</div>
+                </div>
+              </div>
+            </div>
+            <div class="rounded-2xl bg-surface border border-line p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">Head-to-Head</h3>
+              ${m.h2h.length === 0 ? `<div class="text-xs text-gray-400">Belum ada catatan pertemuan terbaru.</div>` : `
+                <div class="divide-y divide-line/60">
+                  ${m.h2h.map(row => `
+                    <div class="py-2.5 flex items-center justify-between text-xs">
+                      <span class="text-gray-500 w-20">${row.date}</span>
+                      <span class="flex-1 text-right font-medium text-gray-200">${row.home}</span>
+                      <span class="px-3 font-bold tabular-nums text-white">${row.score}</span>
+                      <span class="flex-1 text-left font-medium text-gray-200">${row.away}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      } else if (state.matchTab === 'highlights') {
+        tabBody = `
+          <div class="rounded-2xl bg-surface border border-line p-4 space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Official Video Highlights (YouTube Embed)</h3>
+            <div class="rounded-xl bg-elevated border border-line p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+                  <i data-lucide="play-circle" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <div class="text-xs font-semibold text-gray-100">${h.name} vs ${a.name} • Key Moments</div>
+                  <div class="text-[11px] text-gray-400 mt-0.5">Sumber: Official League YouTube Channel • 04:18</div>
+                </div>
+              </div>
+              <button data-action="player-toast" data-name="Memutar YouTube Embed resmi (demo prototype)" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">
+                Tonton Embed
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      // Contextual AI Slot
+      const isCatchMeUp = m.aiSummary.type === 'CATCH_ME_UP';
+      const aiSlotHtml = isCatchMeUp ? `
+        <div class="rounded-2xl ai-border p-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+              <div>
+                <div class="text-xs font-semibold text-violet-200">Baru buka aplikasi?</div>
+                <div class="text-[11px] text-violet-300/80">Ringkasan instan menit 1' sampai ${m.minute}</div>
+              </div>
+            </div>
+            <button data-action="toggle-catch-me-up" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition">
+              ${state.catchMeUpOpen ? 'Tutup' : 'Catch Me Up'}
+            </button>
+          </div>
+          ${state.catchMeUpOpen ? `
+            <ul class="mt-3.5 pt-3 border-t border-violet-500/25 space-y-2 text-xs text-gray-200 leading-relaxed">
+              ${m.aiSummary.bullets.map(b => `<li class="flex gap-2"><span class="text-violet-400">•</span><span>${b}</span></li>`).join('')}
+            </ul>
+          ` : ''}
+        </div>
+      ` : `
+        <div class="rounded-2xl ai-border p-4">
+          <div class="flex items-center gap-2 mb-2.5">
+            <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+            <span class="text-xs font-semibold text-violet-200">${m.aiSummary.headline}</span>
+          </div>
+          <ul class="space-y-1.5 text-xs text-gray-200 leading-relaxed">
+            ${m.aiSummary.bullets.map(b => `<li class="flex gap-2"><span class="text-violet-400">•</span><span>${b}</span></li>`).join('')}
+          </ul>
+        </div>
+      `;
+
+      return `
+        <div class="space-y-4">
+          <!-- Top Back Bar -->
+          <div class="flex items-center justify-between">
+            <button data-action="nav" data-view="matches" class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-white transition">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              <span>Kembali ke Jadwal</span>
+            </button>
+            <span class="text-xs text-gray-400">${lg.flag} ${lg.name}</span>
+          </div>
+
+          <!-- Hero Scoreboard -->
+          <section class="rounded-2xl bg-surface border border-line p-5">
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${isLive ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-elevated text-gray-300 border border-line'} tabular-nums">
+                ${isLive ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> LIVE ' : ''}${m.minute}
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button data-action="toggle-pin" data-match="${m.id}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${isPinned ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' : 'bg-elevated border-line text-gray-300 hover:text-white'}">
+                  <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+                  <span>${isPinned ? 'Pinned' : 'Pin Match'}</span>
+                </button>
+                <button data-action="export-ics" data-match="${m.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-elevated border-line text-gray-300 hover:text-white text-xs font-medium transition" title="Export ke Google Calendar (.ics)">
+                  <i data-lucide="calendar-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+                  <span class="hidden sm:inline">.ics</span>
+                </button>
+                <button data-action="toggle-reminder" data-match="${m.id}" class="p-1.5 rounded-xl border transition ${hasReminder ? 'bg-amber-500/15 border-amber-500/40 text-amber-400' : 'bg-elevated border-line text-gray-400 hover:text-white'}" title="Pengingat">
+                  <i data-lucide="${hasReminder ? 'bell-ring' : 'bell'}" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 items-center gap-2 text-center my-2">
+              <button data-action="open-team" data-team="${h.id}" class="flex flex-col items-center gap-2 group">
+                ${clubBadge(h.id, 48)}
+                <span class="text-xs sm:text-sm font-semibold text-gray-100 group-hover:text-emerald-400 transition leading-tight">${h.name}</span>
+              </button>
+              <div>
+                <div class="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums ${isLive ? 'text-emerald-400' : 'text-white'}">
+                  ${m.status === 'UPCOMING' ? 'VS' : (state.spoilerFree && m.status === 'FINISHED' ? '•• - ••' : `${m.homeScore} - ${m.awayScore}`)}
+                </div>
+                <div class="text-[11px] text-gray-400 mt-1 tabular-nums">${m.timeWib}</div>
+              </div>
+              <button data-action="open-team" data-team="${a.id}" class="flex flex-col items-center gap-2 group">
+                ${clubBadge(a.id, 48)}
+                <span class="text-xs sm:text-sm font-semibold text-gray-100 group-hover:text-emerald-400 transition leading-tight">${a.name}</span>
+              </button>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-line/70 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-gray-400">
+              <span class="flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-gray-500"></i> ${m.stadium}</span>
+              <span class="flex items-center gap-1"><i data-lucide="tv" class="w-3.5 h-3.5 text-emerald-400"></i> ${lg.broadcast}</span>
+              <span class="flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5 text-gray-500"></i> Wasit: ${m.referee}</span>
+              ${m.attendance !== '-' ? `<span class="flex items-center gap-1"><i data-lucide="users" class="w-3.5 h-3.5 text-gray-500"></i> ${m.attendance}</span>` : ''}
+            </div>
+          </section>
+
+          <!-- Contextual AI Slot -->
+          ${aiSlotHtml}
+
+          <!-- Match Tabs -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-line pb-2">
+            ${tabs.map(t => `
+              <button data-action="set-match-tab" data-tab="${t.id}" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.matchTab === t.id ? 'bg-elevated text-white border border-line' : 'text-gray-400 hover:text-gray-200'}">
+                ${t.label}
+              </button>
+            `).join('')}
+          </div>
+
+          ${tabBody}
+        </div>
+      `;
+    }
+
+    function renderMyTeamsView() {
+      const favTeams = state.favoriteTeamIds.map(id => TEAMS[id]).filter(Boolean);
+      const allTeams = Object.values(TEAMS);
+
+      return `
+        <div class="space-y-5">
+          <div>
+            <h1 class="text-lg font-bold tracking-tight">My Teams</h1>
+            <p class="text-xs text-gray-400 mt-0.5">Tim yang kamu follow otomatis masuk ke filter jadwal dan AI Daily Brief.</p>
+          </div>
+
+          ${favTeams.length === 0 ? `
+            <div class="rounded-2xl bg-surface border border-dashed border-line p-6 text-center">
+              <i data-lucide="star" class="w-7 h-7 text-gray-500 mx-auto mb-2"></i>
+              <div class="text-sm font-semibold">Belum ada Tim Favorit</div>
+              <p class="text-xs text-gray-400 mt-1">Pilih klub di bawah untuk mempersonalisasi beranda kamu.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${favTeams.map(t => `
+                <div class="rounded-2xl bg-surface border border-line p-4 flex flex-col justify-between gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <button data-action="open-team" data-team="${t.id}" class="flex items-center gap-3 text-left group">
+                      ${clubBadge(t.id, 40)}
+                      <div>
+                        <div class="text-sm font-bold group-hover:text-emerald-400 transition">${t.name}</div>
+                        <div class="text-[11px] text-gray-400">${LEAGUES[t.league].name} • #${t.rank}</div>
+                      </div>
+                    </button>
+                    <button data-action="toggle-fav" data-team="${t.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[11px] font-semibold">Following</button>
+                  </div>
+                  <div class="flex items-center justify-between pt-2 border-t border-line/70">
+                    <span class="text-[11px] text-gray-400">${t.nextMatchLabel}</span>
+                    <div class="flex gap-1">${formBadgesHtml(t.form)}</div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+
+          <div class="rounded-2xl bg-surface border border-line p-4">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">Jelajahi & Follow Klub</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${allTeams.map(t => {
+                const isFav = state.favoriteTeamIds.includes(t.id);
+                return `
+                  <div class="flex items-center justify-between p-2.5 rounded-xl bg-elevated/40 hover:bg-elevated/80 border border-line/60 transition">
+                    <button data-action="open-team" data-team="${t.id}" class="flex items-center gap-2.5 min-w-0 text-left">
+                      ${clubBadge(t.id, 26)}
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold truncate">${t.name}</div>
+                        <div class="text-[10px] text-gray-400">${LEAGUES[t.league].name}</div>
+                      </div>
+                    </button>
+                    <button data-action="toggle-fav" data-team="${t.id}" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${isFav ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' : 'bg-bg border-line text-gray-300 hover:text-white'}">
+                      ${isFav ? 'Following' : '+ Follow'}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeamDetailView() {
+      const t = TEAMS[state.activeTeamId] || TEAMS['persija'];
+      const lg = LEAGUES[t.league];
+      const isFav = state.favoriteTeamIds.includes(t.id);
+      const teamMatches = MATCHES.filter(m => m.homeId === t.id || m.awayId === t.id);
+      const teamPlayers = Object.values(PLAYERS).filter(p => p.teamId === t.id);
+      const teamNews = NEWS_ITEMS.filter(n => n.teamId === t.id);
+
+      const tabs = [
+        { id: 'overview', label: 'Overview' },
+        { id: 'fixtures', label: 'Fixtures' },
+        { id: 'squad', label: 'Squad' },
+        { id: 'standings', label: 'Standings' }
+      ];
+
+      let body = '';
+      if (state.teamTab === 'overview') {
+        body = `
+          <div class="space-y-4">
+            <div class="rounded-2xl ai-border p-4">
+              <div class="flex items-center gap-2 mb-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+                <span class="text-xs font-semibold text-violet-200">AI Team Form Brief</span>
+              </div>
+              <p class="text-xs text-gray-200 leading-relaxed">${t.aiBrief}</p>
+            </div>
+            ${TEAM_PROGRESSION[t.id] ? `
+              <div class="rounded-2xl bg-surface border border-line p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Season Points Progression (2026/27)</h3>
+                  <span class="text-[11px] font-semibold text-emerald-400 tabular-nums">${t.points} pts</span>
+                </div>
+                <div class="relative h-48 w-full">
+                  <canvas id="team-progression-chart"></canvas>
+                </div>
+              </div>
+            ` : ''}
+            ${TEAM_FDR[t.id] ? `
+              <div class="rounded-2xl bg-surface border border-line p-4">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Fixture Difficulty (Next 5)</h3>
+                  <div class="flex items-center gap-2 text-[10px] text-gray-400">
+                    <span class="text-emerald-400">● Mudah</span>
+                    <span class="text-amber-400">● Sedang</span>
+                    <span class="text-rose-400">● Berat</span>
+                  </div>
+                </div>
+                <div class="grid grid-cols-5 gap-1.5">
+                  ${TEAM_FDR[t.id].map(f => {
+                    const cls = f.fdr <= 2
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                      : f.fdr === 3
+                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                        : 'bg-rose-500/15 border-rose-500/35 text-rose-300';
+                    return `
+                      <div class="rounded-xl border p-2 text-center ${cls}">
+                        <div class="text-[11px] font-bold">${f.opp}</div>
+                        <div class="text-[9px] opacity-80 mt-0.5 tabular-nums">${f.date}</div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+            <div class="rounded-2xl bg-surface border border-line p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">Jadwal & Hasil Terdekat</h3>
+              <div class="divide-y divide-line/60">
+                ${teamMatches.map(m => renderMatchRow(m)).join('') || '<div class="text-xs text-gray-400">Belum ada jadwal terdekat.</div>'}
+              </div>
+            </div>
+            ${teamNews.length ? `
+              <div class="rounded-2xl bg-surface border border-line p-4 space-y-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Berita Terkait</h3>
+                ${teamNews.map(n => `
+                  <div class="p-3 rounded-xl bg-elevated/50 border border-line/70">
+                    <div class="text-xs font-semibold text-gray-100">${n.title}</div>
+                    <p class="text-[11px] text-gray-400 mt-1">${n.summary}</p>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else if (state.teamTab === 'fixtures') {
+        body = `
+          <div class="rounded-2xl bg-surface border border-line overflow-hidden divide-y divide-line/60">
+            ${teamMatches.map(m => renderMatchRow(m)).join('') || '<div class="p-5 text-xs text-gray-400 text-center">Belum ada data jadwal.</div>'}
+          </div>
+        `;
+      } else if (state.teamTab === 'squad') {
+        body = `
+          <div class="rounded-2xl bg-surface border border-line p-4">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">Pemain Kunci (Tap untuk Full Profile)</h3>
+            ${teamPlayers.length === 0 ? `<div class="text-xs text-gray-400 py-3">Data skuad lengkap untuk tim ini belum dimuat di mode demo. Coba lihat skuad Persija, Bali United, Liverpool, Arsenal, atau Chelsea.</div>` : `
+              <div class="space-y-2">
+                ${teamPlayers.map(p => `
+                  <button data-action="open-player-sheet" data-player="${p.id}" class="w-full flex items-center justify-between p-3 rounded-xl bg-elevated/50 hover:bg-elevated border border-line/70 transition text-left">
+                    <div class="flex items-center gap-3">
+                      <span class="w-8 h-8 rounded-lg bg-bg border border-line text-xs font-bold tabular-nums flex items-center justify-center text-emerald-400">#${p.number}</span>
+                      <div>
+                        <div class="text-xs font-semibold text-gray-100">${p.name}</div>
+                        <div class="text-[11px] text-gray-400">${p.pos} • ${p.country}</div>
+                      </div>
+                    </div>
+                    <div class="text-right tabular-nums">
+                      <div class="text-xs font-bold text-white">${p.stats.goals}G • ${p.stats.assists}A</div>
+                      <div class="text-[10px] text-gray-400">${p.stats.apps} Apps</div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else {
+        body = renderStandingsTableHtml(t.league, t.id);
+      }
+
+      return `
+        <div class="space-y-4">
+          <button data-action="nav" data-view="my-teams" class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-white transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Kembali</span>
+          </button>
+
+          <section class="rounded-2xl bg-surface border border-line p-5 relative overflow-hidden">
+            <div style="background: radial-gradient(circle at top right, ${t.color}30, transparent 60%);" class="absolute inset-0 pointer-events-none"></div>
+            <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                ${clubBadge(t.id, 56)}
+                <div>
+                  <h1 class="text-lg font-bold tracking-tight">${t.name}</h1>
+                  <div class="text-xs text-gray-400 mt-0.5">${lg.flag} ${lg.name} • Peringkat #${t.rank} (${t.points} pts)</div>
+                  <div class="text-[11px] text-gray-400 mt-1">🏟️ ${t.stadium} • Pelatih: ${t.coach}</div>
+                </div>
+              </div>
+              <button data-action="toggle-fav" data-team="${t.id}" class="self-start sm:self-center px-4 py-2 rounded-xl text-xs font-semibold border transition ${isFav ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' : 'bg-emerald-500 text-bg border-emerald-400'}">
+                ${isFav ? '✓ Following' : '+ Follow Team'}
+              </button>
+            </div>
+            <div class="relative mt-4 pt-3 border-t border-line/70 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-gray-300 font-medium">${t.nextMatchLabel}</span>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] text-gray-400 mr-1">Form:</span>
+                ${formBadgesHtml(t.form)}
+              </div>
+            </div>
+          </section>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-line pb-2">
+            ${tabs.map(tb => `
+              <button data-action="set-team-tab" data-tab="${tb.id}" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.teamTab === tb.id ? 'bg-elevated text-white border border-line' : 'text-gray-400 hover:text-gray-200'}">
+                ${tb.label}
+              </button>
+            `).join('')}
+          </div>
+
+          ${body}
+        </div>
+      `;
+    }
+
+    function renderPlayerDetailView() {
+      const p = PLAYERS[state.activePlayerId] || PLAYERS['p-gustavo'];
+      const t = TEAMS[p.teamId];
+      return `
+        <div class="space-y-4">
+          <button data-action="open-team" data-team="${t.id}" class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-white transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Kembali ke ${t.name}</span>
+          </button>
+
+          <section class="rounded-2xl bg-surface border border-line p-5">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl bg-elevated border border-line flex items-center justify-center text-xl font-extrabold text-emerald-400 tabular-nums">#${p.number}</div>
+              <div>
+                <h1 class="text-lg font-bold tracking-tight">${p.name}</h1>
+                <button data-action="open-team" data-team="${t.id}" class="inline-flex items-center gap-1.5 text-xs text-gray-300 hover:text-emerald-400 mt-0.5">
+                  ${clubBadge(t.id, 16)} <span>${t.name}</span>
+                </button>
+                <div class="text-[11px] text-gray-400 mt-1">${p.pos} • ${p.country} • ${p.age} thn • ${p.height}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 mt-5">
+              ${[
+                { label: 'Apps', val: p.stats.apps },
+                { label: 'Goals', val: p.stats.goals },
+                { label: 'Assists', val: p.stats.assists },
+                { label: 'Minutes', val: p.stats.minutes }
+              ].map(kpi => `
+                <div class="rounded-xl bg-elevated/70 border border-line p-3 text-center">
+                  <div class="text-lg font-extrabold tabular-nums text-white">${kpi.val}</div>
+                  <div class="text-[10px] uppercase tracking-wider text-gray-400 mt-0.5">${kpi.label}</div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <div class="rounded-2xl bg-surface border border-line p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Player Analytics Radar</h3>
+                <p class="text-[10px] text-gray-500 mt-0.5">Skala indeks 0–100 dari statistik musim 2026/27</p>
+              </div>
+              <select id="compare-player-select" class="bg-elevated border border-line rounded-xl px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-emerald-500">
+                <option value="">Bandingkan dengan pemain lain...</option>
+                ${Object.values(PLAYERS).filter(op => op.id !== p.id).map(op => `
+                  <option value="${op.id}" ${state.comparePlayerId === op.id ? 'selected' : ''}>vs ${op.name} (${TEAMS[op.teamId].short})</option>
+                `).join('')}
+              </select>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="player-radar-chart"></canvas>
+            </div>
+            ${state.comparePlayerId && PLAYERS[state.comparePlayerId] ? `
+              <div class="pt-2 border-t border-line/70 grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
+                <div class="text-emerald-400 font-bold">${p.name.split(' ')[0]}: ${p.stats.goals}G / ${p.stats.assists}A</div>
+                <div class="text-gray-400 text-[11px]">Perbandingan</div>
+                <div class="text-violet-400 font-bold">${PLAYERS[state.comparePlayerId].name.split(' ')[0]}: ${PLAYERS[state.comparePlayerId].stats.goals}G / ${PLAYERS[state.comparePlayerId].stats.assists}A</div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="rounded-2xl ai-border p-4">
+            <div class="flex items-center gap-2 mb-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+              <span class="text-xs font-semibold text-violet-200">AI Player Form Brief</span>
+            </div>
+            <p class="text-xs text-gray-200 leading-relaxed">${p.aiBrief}</p>
+          </div>
+
+          <div class="rounded-2xl bg-surface border border-line p-4">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">Recent Match Log</h3>
+            <div class="divide-y divide-line/60">
+              ${p.matchLog.map(log => `
+                <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div class="font-semibold text-gray-100">vs ${log.opp}</div>
+                    <div class="text-[11px] text-gray-400 tabular-nums">${log.score} • ${log.min}</div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-elevated border border-line text-[11px] font-medium text-emerald-300">${log.badge}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStandingsTableHtml(leagueId, highlightTeamId = null) {
+      const rows = STANDINGS[leagueId] || [];
+      return `
+        <div class="rounded-2xl bg-surface border border-line overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left tabular-nums">
+              <thead class="bg-elevated/60 text-[11px] text-gray-400 border-b border-line">
+                <tr>
+                  <th class="py-2.5 pl-4 pr-2">#</th>
+                  <th class="py-2.5 px-2">Tim</th>
+                  <th class="py-2.5 px-2 text-center">P</th>
+                  <th class="py-2.5 px-2 text-center">W</th>
+                  <th class="py-2.5 px-2 text-center">D</th>
+                  <th class="py-2.5 px-2 text-center">L</th>
+                  <th class="py-2.5 px-2 text-center">GD</th>
+                  <th class="py-2.5 pl-2 pr-4 text-right">Pts</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line/60">
+                ${rows.map(r => {
+                  const isHi = highlightTeamId && r.teamId === highlightTeamId;
+                  const zoneBorder = r.pos <= 2 ? 'border-l-2 border-l-emerald-400' : r.pos <= 4 ? 'border-l-2 border-l-sky-400' : 'border-l-2 border-l-transparent';
+                  return `
+                    <tr class="${zoneBorder} ${isHi ? 'bg-emerald-500/10' : 'hover:bg-elevated/40'} transition">
+                      <td class="py-2.5 pl-3.5 pr-2 font-semibold ${r.pos <= 2 ? 'text-emerald-400' : r.pos <= 4 ? 'text-sky-400' : 'text-gray-400'}">${r.pos}</td>
+                      <td class="py-2.5 px-2 font-medium text-gray-100">
+                        ${r.teamId ? `<button data-action="open-team" data-team="${r.teamId}" class="hover:text-emerald-400 text-left">${r.team}</button>` : r.team}
+                      </td>
+                      <td class="py-2.5 px-2 text-center text-gray-300">${r.p}</td>
+                      <td class="py-2.5 px-2 text-center text-gray-300">${r.w}</td>
+                      <td class="py-2.5 px-2 text-center text-gray-300">${r.d}</td>
+                      <td class="py-2.5 px-2 text-center text-gray-300">${r.l}</td>
+                      <td class="py-2.5 px-2 text-center text-gray-300">${r.gd}</td>
+                      <td class="py-2.5 pl-2 pr-4 text-right font-bold text-white">${r.pts}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="px-4 py-2.5 border-t border-line bg-bg/40 flex flex-wrap items-center gap-4 text-[10px] text-gray-400">
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> ${leagueId === 'eng.1' ? 'UCL / Title Race' : 'AFC Champions / Top 2'}</span>
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-400"></span> ${leagueId === 'eng.1' ? 'Top 4 / Europe' : 'Papan Atas (#3–#4)'}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLeagueLeadersHtml(leagueId, type) {
+      const list = (LEAGUE_LEADERS[leagueId] && LEAGUE_LEADERS[leagueId][type]) || [];
+      const unit = type === 'scorers' ? 'Gol' : 'Assist';
+      return `
+        <div class="rounded-2xl bg-surface border border-line overflow-hidden divide-y divide-line/60">
+          ${list.map(row => `
+            <div class="flex items-center justify-between px-4 py-3 hover:bg-elevated/45 transition">
+              <div class="flex items-center gap-3">
+                <span class="w-6 text-xs font-bold tabular-nums ${row.rank === 1 ? 'text-emerald-400' : 'text-gray-400'}">#${row.rank}</span>
+                ${clubBadge(row.teamId, 24)}
+                <div>
+                  ${row.playerId
+                    ? `<button data-action="open-player-sheet" data-player="${row.playerId}" class="text-xs sm:text-sm font-semibold text-gray-100 hover:text-emerald-400 text-left">${row.name}</button>`
+                    : `<div class="text-xs sm:text-sm font-semibold text-gray-100">${row.name}</div>`}
+                  <div class="text-[11px] text-gray-400">${TEAMS[row.teamId]?.name || ''} • ${row.sub}</div>
+                </div>
+              </div>
+              <div class="text-right tabular-nums">
+                <div class="text-sm font-extrabold text-emerald-400">${row.val}</div>
+                <div class="text-[10px] text-gray-500">${unit}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderLeaguesView() {
+      const lg = LEAGUES[state.activeLeagueId];
+      const tabs = [
+        { id: 'standings', label: 'Standings' },
+        { id: 'scorers', label: 'Top Scorers' },
+        { id: 'assists', label: 'Top Assists' }
+      ];
+      return `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h1 class="text-lg font-bold tracking-tight">Leagues & Leaders</h1>
+              <p class="text-xs text-gray-400">Musim 2026/27 • Siaran: ${lg.broadcast}</p>
+            </div>
+            <div class="flex gap-1.5">
+              ${Object.values(LEAGUES).map(l => `
+                <button data-action="open-league" data-league="${l.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${state.activeLeagueId === l.id ? 'bg-emerald-500 text-bg border-emerald-400' : 'bg-surface border-line text-gray-300 hover:bg-elevated'}">
+                  ${l.flag} ${l.name}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 border-b border-line pb-2">
+            ${tabs.map(tb => `
+              <button data-action="set-league-tab" data-tab="${tb.id}" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${state.leagueTab === tb.id ? 'bg-elevated text-white border border-line' : 'text-gray-400 hover:text-gray-200'}">
+                ${tb.label}
+              </button>
+            `).join('')}
+          </div>
+          ${state.leagueTab === 'standings' ? renderStandingsTableHtml(lg.id) : renderLeagueLeadersHtml(lg.id, state.leagueTab)}
+        </div>
+      `;
+    }
+
+    function renderLiveWallView() {
+      const pinned = state.pinnedMatchIds.map(id => MATCHES.find(m => m.id === id)).filter(Boolean);
+      return `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+                <i data-lucide="layout-grid" class="w-5 h-5 text-emerald-400"></i>
+                <span>Live Wall (Multi-Match)</span>
+              </h1>
+              <p class="text-xs text-gray-400 mt-0.5">Pantau semua Pinned Matches berdampingan dalam satu layar.</p>
+            </div>
+            <button data-action="nav" data-view="matches" class="px-3 py-1.5 rounded-xl bg-surface border border-line text-xs font-semibold text-gray-300 hover:text-white transition">
+              + Pin Laga Lain
+            </button>
+          </div>
+          ${pinned.length === 0 ? `
+            <div class="rounded-2xl bg-surface border border-dashed border-line p-8 text-center">
+              <i data-lucide="pin" class="w-8 h-8 text-gray-500 mx-auto mb-2"></i>
+              <div class="text-sm font-semibold">Live Wall Masih Kosong</div>
+              <p class="text-xs text-gray-400 mt-1 mb-4">Pin 2 atau lebih pertandingan dari halaman jadwal untuk memantaunya berdampingan di sini.</p>
+              <button data-action="nav" data-view="matches" class="px-4 py-2 rounded-xl bg-emerald-500 text-bg text-xs font-bold">Ke Halaman Jadwal</button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${pinned.map(m => {
+                const h = TEAMS[m.homeId], a = TEAMS[m.awayId], lg = LEAGUES[m.league];
+                const isLive = m.status === 'LIVE';
+                const poss = m.stats.find(s => s.label === 'Possession');
+                return `
+                  <div class="rounded-2xl bg-surface border ${isLive ? 'border-emerald-500/40' : 'border-line'} p-4 flex flex-col justify-between gap-3">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="flex items-center gap-1.5 font-semibold ${isLive ? 'text-emerald-400' : 'text-gray-400'} tabular-nums">
+                        ${isLive ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> LIVE ' : ''}${m.minute} • ${lg.flag} ${lg.name}
+                      </span>
+                      <button data-action="toggle-pin" data-match="${m.id}" class="text-gray-500 hover:text-white" title="Lepas Pin"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                    <div class="grid grid-cols-3 items-center text-center py-1">
+                      <div class="flex flex-col items-center gap-1.5">
+                        ${clubBadge(h.id, 34)}
+                        <span class="text-xs font-semibold truncate max-w-full">${h.short}</span>
+                      </div>
+                      <div class="text-2xl font-extrabold tabular-nums ${isLive ? 'text-emerald-400' : 'text-white'}">
+                        ${m.status === 'UPCOMING' ? 'VS' : `${displayScore(m, m.homeScore)} - ${displayScore(m, m.awayScore)}`}
+                      </div>
+                      <div class="flex flex-col items-center gap-1.5">
+                        ${clubBadge(a.id, 34)}
+                        <span class="text-xs font-semibold truncate max-w-full">${a.short}</span>
+                      </div>
+                    </div>
+                    ${poss ? `
+                      <div class="space-y-1">
+                        <div class="flex justify-between text-[10px] text-gray-400 tabular-nums"><span>${poss.home}%</span><span>Possession</span><span>${poss.away}%</span></div>
+                        <div class="h-1.5 rounded-full bg-elevated overflow-hidden flex"><div style="width:${poss.home}%" class="bg-emerald-500"></div><div style="width:${poss.away}%" class="bg-sky-500"></div></div>
+                      </div>
+                    ` : ''}
+                    <div class="rounded-xl bg-bg/60 border border-line/70 p-2.5 space-y-1">
+                      <div class="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Latest Events</div>
+                      ${m.timeline.length ? m.timeline.slice(0, 3).map(ev => `
+                        <div class="text-[11px] text-gray-300 flex items-center gap-1.5 tabular-nums">
+                          <span class="text-emerald-400 font-semibold w-7">${ev.min}</span>
+                          <span>${ev.type === 'goal' ? '⚽' : '🟨'}</span>
+                          <span class="truncate">${ev.player}</span>
+                        </div>
+                      `).join('') : '<div class="text-[11px] text-gray-500">Menunggu kick-off (' + m.timeWib + ')</div>'}
+                    </div>
+                    <div class="flex items-center justify-between pt-1">
+                      <span class="text-[10px] text-gray-500">📺 ${lg.broadcast}</span>
+                      <button data-action="open-match" data-match="${m.id}" class="text-xs font-semibold text-emerald-400 hover:underline">Full Match →</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderWaAlertsModal() {
+      const card = document.getElementById('wa-alerts-card');
+      if (!card) return;
+      card.innerHTML = `
+        <div class="flex items-center justify-between px-5 py-4 border-b border-line bg-bg/60">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div class="text-sm font-semibold">Smart WhatsApp Alerts <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">VIP Only</span></div>
+              <div class="text-[11px] text-emerald-400/90 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Gateway Connected • +62 812-****-890</div>
+            </div>
+          </div>
+          <button data-action="close-wa-alerts" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-elevated"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Presets -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Quick Presets</h3>
+              <button data-action="test-wa-alert" class="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 font-semibold transition">Test Kirim WA</button>
+            </div>
+            ${[
+              { key: 'favGoalRed', title: 'Gol & Kartu Merah Tim Favorit', desc: 'Kirim WA instan tiap Persija atau Arsenal cetak gol / kena kartu merah.' },
+              { key: 'bigMatchDraw75', title: "Big Match Masih Imbang (75'+)", desc: 'Notif otomatis kalau laga besar masih ketat di 15 menit akhir.' },
+              { key: 'pinnedKickoff15', title: 'Pengingat H-15 Pinned Match', desc: 'Kirim link siaran & lineup 15 menit sebelum kick-off.' }
+            ].map(pr => `
+              <button data-action="toggle-wa-preset" data-key="${pr.key}" class="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-elevated/60 hover:bg-elevated border border-line text-left transition">
+                <div>
+                  <div class="text-xs font-semibold text-gray-100">${pr.title}</div>
+                  <div class="text-[11px] text-gray-400 mt-0.5">${pr.desc}</div>
+                </div>
+                <span class="shrink-0 w-10 h-5 rounded-full p-0.5 transition ${state.waPresets[pr.key] ? 'bg-emerald-500' : 'bg-gray-700'} flex items-center ${state.waPresets[pr.key] ? 'justify-end' : 'justify-start'}">
+                  <span class="w-4 h-4 rounded-full bg-white shadow"></span>
+                </span>
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- 1-Line Custom Rule Builder -->
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Custom Alert Rule</h3>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="wa-rule-target" class="flex-1 bg-elevated border border-line rounded-xl px-3 py-2 text-xs text-gray-200 focus:outline-none focus:border-emerald-500">
+                <option value="Pinned Match">Target: Pinned Match</option>
+                <option value="Tim Favorit">Target: Tim Favorit</option>
+                <option value="Big Match">Target: Big Match</option>
+              </select>
+              <select id="wa-rule-event" class="flex-1 bg-elevated border border-line rounded-xl px-3 py-2 text-xs text-gray-200 focus:outline-none focus:border-emerald-500">
+                <option value="Gol / Kartu Merah">Kondisi: Gol / Kartu Merah</option>
+                <option value="Imbang menit 75'+">Kondisi: Imbang menit 75'+</option>
+                <option value="Skor Akhir (FT)">Kondisi: Skor Akhir (FT)</option>
+              </select>
+              <button data-action="add-wa-rule" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-bg text-xs font-bold transition shrink-0">+ Tambah</button>
+            </div>
+            <div class="space-y-1.5">
+              ${state.waCustomRules.map(r => `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-bg/70 border border-line/80 text-xs">
+                  <span class="text-gray-200"><strong>${r.target}</strong> • ${r.event} → <span class="text-emerald-400">WA</span></span>
+                  <button data-action="delete-wa-rule" data-id="${r.id}" class="text-gray-500 hover:text-rose-400 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Quiet Hours -->
+          <button data-action="toggle-wa-quiet" class="w-full flex items-center justify-between p-3 rounded-xl bg-bg/60 border border-line text-left">
+            <div>
+              <div class="text-xs font-semibold text-gray-200">Quiet Hours (01:00 – 05:00 WIB)</div>
+              <div class="text-[11px] text-gray-400">Senyapkan notifikasi WA dini hari kecuali Big Match</div>
+            </div>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded ${state.waQuietHours ? 'bg-emerald-500/20 text-emerald-400' : 'bg-elevated text-gray-400'}">${state.waQuietHours ? 'ON' : 'OFF'}</span>
+          </button>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function renderNewsView() {
+      const cats = ['all', 'Match Report', 'Preview', 'Injury Update', 'Transfer Rumor'];
+      const items = state.newsFilter === 'all' ? NEWS_ITEMS : NEWS_ITEMS.filter(n => n.category === state.newsFilter);
+      return `
+        <div class="space-y-4">
+          <div>
+            <h1 class="text-lg font-bold tracking-tight">Curated News & AI Digest</h1>
+            <p class="text-xs text-gray-400 mt-0.5">Agregasi RSS otomatis yang di-tag ke klub terkait menggunakan AI.</p>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            ${cats.map(c => `
+              <button data-action="set-news-filter" data-filter="${c}" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition ${state.newsFilter === c ? 'bg-emerald-500 text-bg border-emerald-400 font-semibold' : 'bg-surface border-line text-gray-300 hover:bg-elevated'}">
+                ${c === 'all' ? 'Semua' : c}
+              </button>
+            `).join('')}
+          </div>
+          <div class="space-y-3">
+            ${items.map(n => {
+              const t = TEAMS[n.teamId];
+              return `
+                <article class="rounded-2xl bg-surface border border-line p-4 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-0.5 rounded-md ai-border text-violet-300 font-medium">${n.aiTag}</span>
+                      <span class="text-gray-400">${n.source}</span>
+                    </div>
+                    <span class="text-gray-500">${n.time}</span>
+                  </div>
+                  <h2 class="text-sm font-semibold text-gray-100 leading-snug">${n.title}</h2>
+                  <p class="text-xs text-gray-300 leading-relaxed">${n.summary}</p>
+                  ${t ? `
+                    <div class="pt-1">
+                      <button data-action="open-team" data-team="${t.id}" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 hover:underline">
+                        ${clubBadge(t.id, 16)} <span>Lihat halaman ${t.name}</span>
+                      </button>
+                    </div>
+                  ` : ''}
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. PLAYER QUICK SHEET & AI COPILOT
+    // =========================================================================
+    function openPlayerSheet(playerId) {
+      const p = PLAYERS[playerId];
+      if (!p) return;
+      const t = TEAMS[p.teamId];
+      const overlay = document.getElementById('player-sheet-overlay');
+      const card = document.getElementById('player-sheet-card');
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-3 mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-elevated border border-line flex items-center justify-center text-base font-extrabold text-emerald-400 tabular-nums">#${p.number}</div>
+            <div>
+              <div class="text-base font-bold text-white">${p.name}</div>
+              <div class="text-xs text-gray-400">${t.name} • ${p.pos} • ${p.country}</div>
+            </div>
+          </div>
+          <button data-action="close-player-sheet" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-elevated">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-4 gap-2 mb-4">
+          ${[
+            { l: 'Apps', v: p.stats.apps },
+            { l: 'Goals', v: p.stats.goals },
+            { l: 'Assists', v: p.stats.assists },
+            { l: 'Min', v: p.stats.minutes }
+          ].map(k => `
+            <div class="rounded-xl bg-elevated border border-line p-2.5 text-center">
+              <div class="text-sm font-bold tabular-nums">${k.v}</div>
+              <div class="text-[10px] text-gray-400">${k.l}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="rounded-xl ai-border p-3 mb-4 text-xs text-gray-200 leading-relaxed">
+          <span class="font-semibold text-violet-300">AI Brief:</span> ${p.aiBrief}
+        </div>
+        <button data-action="open-player-full" data-player="${p.id}" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-bg text-xs font-bold transition">
+          Lihat Full Player Profile
+        </button>
+      `;
+      overlay.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function renderCopilotMessages() {
+      const box = document.getElementById('copilot-messages');
+      box.innerHTML = state.copilotMessages.map(msg => {
+        if (msg.role === 'user') {
+          return `<div class="flex justify-end"><div class="max-w-[82%] rounded-2xl rounded-tr-sm bg-violet-600 text-white px-3.5 py-2.5 text-xs leading-relaxed">${msg.text}</div></div>`;
+        }
+        return `
+          <div class="flex justify-start">
+            <div class="max-w-[92%] space-y-2">
+              <div class="rounded-2xl rounded-tl-sm bg-elevated border border-line px-3.5 py-2.5 text-xs text-gray-200 leading-relaxed">${msg.text}</div>
+              ${msg.card || ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+      lucide.createIcons();
+    }
+
+    function handleCopilotQuery(query) {
+      const q = query.trim();
+      if (!q) return;
+      state.copilotMessages.push({ role: 'user', text: q });
+      const lower = q.toLowerCase();
+
+      let text = '';
+      let card = '';
+
+      if (lower.includes('big match') || lower.includes('malam ini')) {
+        text = 'Ini 2 Big Match utama malam ini hingga dini hari dalam waktu WIB:';
+        const bm = MATCHES.filter(m => m.id === 'm-psj-bal' || m.id === 'm-mci-che');
+        card = `<div class="space-y-1.5">${bm.map(m => `
+          <button data-action="open-match-from-copilot" data-match="${m.id}" class="w-full flex items-center justify-between p-2.5 rounded-xl bg-surface border border-line hover:border-emerald-500/40 text-left text-xs transition">
+            <span class="font-semibold text-gray-100">${TEAMS[m.homeId].short} vs ${TEAMS[m.awayId].short}</span>
+            <span class="tabular-nums font-bold ${m.status === 'LIVE' ? 'text-emerald-400' : 'text-gray-300'}">${m.status === 'LIVE' ? `LIVE ${m.homeScore}-${m.awayScore} (${m.minute})` : m.timeWib}</span>
+          </button>
+        `).join('')}</div>`;
+      } else if (lower.includes('persija') || lower.includes('bali')) {
+        text = 'Persija Jakarta (#2, 26 pts) sedang unggul 2-1 atas Bali United (#5, 23 pts) di menit 67\'. Persija lebih rapat di belakang (11 kebobolan), sementara Bali United sangat tajam di depan (32 gol).';
+        card = `
+          <button data-action="open-match-from-copilot" data-match="m-psj-bal" class="w-full p-3 rounded-xl bg-surface border border-emerald-500/35 text-left text-xs space-y-1.5">
+            <div class="flex justify-between text-[10px] text-emerald-400 font-semibold"><span>LIVE 67' • JIS</span><span>Buka Match Center →</span></div>
+            <div class="flex justify-between font-bold text-white tabular-nums"><span>Persija Jakarta 2 - 1 Bali United</span><span>57% - 43% Poss</span></div>
+          </button>
+        `;
+      } else if (lower.includes('arsenal')) {
+        text = 'Arsenal akan menjamu AFC Bournemouth besok, Minggu 13 Des 2026 pukul 21:00 WIB di Emirates Stadium. Bukayo Saka sudah dikonfirmasi fit penuh.';
+        card = `
+          <button data-action="open-match-from-copilot" data-match="m-ars-bou" class="w-full p-3 rounded-xl bg-surface border border-line hover:border-emerald-500/40 text-left text-xs flex justify-between items-center">
+            <span class="font-semibold text-gray-100">Arsenal vs Bournemouth</span>
+            <span class="text-emerald-400 font-semibold tabular-nums">13 Des • 21:00 WIB</span>
+          </button>
+        `;
+      } else if (lower.includes('klasemen') || lower.includes('liga super')) {
+        text = 'Top 3 Liga Super Indonesia 2026/27 sementara: 1. Dewa United (27 pts), 2. Persija Jakarta (26 pts), 3. Persita Tangerang (24 pts).';
+        card = `<button data-action="open-league-from-copilot" data-league="idn.1" class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-xs font-semibold">Buka Klasemen Lengkap →</button>`;
+      } else {
+        text = 'Data yang tersedia di prototype saat ini mencakup jadwal Liga Super Indonesia & Premier League (11–14 Des 2026 WIB). Coba tanya soal Big Match malam ini, Persija vs Bali United, jadwal Arsenal, atau klasemen Liga Super!';
+      }
+
+      state.copilotMessages.push({ role: 'ai', text, card });
+      renderCopilotMessages();
+    }
+
+    // =========================================================================
+    // 7. MASTER RENDER & EVENT DELEGATION
+    // =========================================================================
+    function renderCommandBar() {
+      const searchPanel = document.getElementById('cmd-search-panel');
+      const aiPanel = document.getElementById('cmd-ai-panel');
+      const btnS = document.getElementById('cmd-mode-search');
+      const btnA = document.getElementById('cmd-mode-ai');
+      if (!searchPanel || !aiPanel) return;
+
+      if (state.cmdMode === 'ai') {
+        searchPanel.classList.add('hidden');
+        aiPanel.classList.remove('hidden');
+        btnA.className = 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-violet-600 text-white border border-violet-500 transition flex items-center gap-1';
+        btnS.className = 'px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-400 hover:text-white border border-transparent transition';
+        renderCopilotMessages();
+        return;
+      }
+
+      aiPanel.classList.add('hidden');
+      searchPanel.classList.remove('hidden');
+      btnS.className = 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-elevated text-white border border-line transition';
+      btnA.className = 'px-2 py-1 rounded-lg text-[11px] font-semibold text-violet-300 hover:bg-violet-500/20 border border-transparent transition flex items-center gap-1';
+
+      const q = (state.cmdQuery || '').trim().toLowerCase();
+      if (!q) {
+        searchPanel.innerHTML = `
+          <div>
+            <div class="px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Quick Actions</div>
+            <div class="space-y-1">
+              <button data-action="cmd-toggle-spoiler" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-elevated text-xs text-gray-200 transition">
+                <span class="flex items-center gap-2"><i data-lucide="eye-off" class="w-3.5 h-3.5 text-amber-400"></i> Toggle Spoiler-Free Mode</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-bg border border-line text-gray-400">${state.spoilerFree ? 'ON' : 'OFF'}</span>
+              </button>
+              <button data-action="ask-copilot-preset" data-query="Jadwal Big Match malam ini WIB?" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-violet-500/15 text-xs text-violet-200 transition">
+                <span class="flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i> Tanya AI: Jadwal Big Match malam ini WIB?</span>
+                <span class="text-[10px] text-violet-400">AI</span>
+              </button>
+            </div>
+          </div>
+          <div>
+            <div class="px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Tim Favorit & Laga Live</div>
+            <div class="space-y-1">
+              ${MATCHES.filter(m => m.status === 'LIVE').map(m => `
+                <button data-action="open-match-from-copilot" data-match="${m.id}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-elevated text-xs text-gray-200 transition">
+                  <span>${TEAMS[m.homeId].name} vs ${TEAMS[m.awayId].name}</span>
+                  <span class="text-emerald-400 font-bold tabular-nums">LIVE ${m.homeScore}-${m.awayScore} (${m.minute})</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      const matchedTeams = Object.values(TEAMS).filter(t => t.name.toLowerCase().includes(q) || t.short.toLowerCase().includes(q)).slice(0, 4);
+      const matchedPlayers = Object.values(PLAYERS).filter(p => p.name.toLowerCase().includes(q)).slice(0, 4);
+      const matchedMatches = MATCHES.filter(m => TEAMS[m.homeId].name.toLowerCase().includes(q) || TEAMS[m.awayId].name.toLowerCase().includes(q)).slice(0, 3);
+
+      searchPanel.innerHTML = `
+        ${matchedTeams.length ? `
+          <div>
+            <div class="px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1">Teams</div>
+            <div class="space-y-1">
+              ${matchedTeams.map(t => `
+                <button data-action="open-team-from-cmd" data-team="${t.id}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-elevated text-xs text-gray-100 transition">
+                  <span class="flex items-center gap-2">${clubBadge(t.id, 18)} ${t.name}</span>
+                  <span class="text-[10px] text-gray-400">${LEAGUES[t.league].name}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${matchedPlayers.length ? `
+          <div>
+            <div class="px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1">Players</div>
+            <div class="space-y-1">
+              ${matchedPlayers.map(p => `
+                <button data-action="open-player-from-cmd" data-player="${p.id}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-elevated text-xs text-gray-100 transition">
+                  <span>#${p.number} ${p.name}</span>
+                  <span class="text-[10px] text-gray-400">${TEAMS[p.teamId].short} • ${p.stats.goals}G ${p.stats.assists}A</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${matchedMatches.length ? `
+          <div>
+            <div class="px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1">Matches</div>
+            <div class="space-y-1">
+              ${matchedMatches.map(m => `
+                <button data-action="open-match-from-copilot" data-match="${m.id}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-elevated text-xs text-gray-100 transition">
+                  <span>${TEAMS[m.homeId].short} vs ${TEAMS[m.awayId].short}</span>
+                  <span class="text-[10px] text-emerald-400 tabular-nums">${m.minute}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        <div class="pt-2 border-t border-line">
+          <button data-action="ask-copilot-preset" data-query="${state.cmdQuery.replace(/"/g, '&quot;')}" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl ai-border text-xs text-violet-200 hover:bg-violet-500/20 transition">
+            <span class="flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i> Tanya AI Copilot: "${state.cmdQuery}"</span>
+            <span class="text-[10px] text-violet-300">Enter ↵</span>
+          </button>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function renderActiveCharts() {
+      destroyCharts();
+      if (typeof Chart === 'undefined') return;
+
+      // 1. Match Momentum Bar Chart
+      const momEl = document.getElementById('momentum-chart');
+      if (momEl && state.view === 'match-detail') {
+        const mom = MATCH_MOMENTUM[state.activeMatchId];
+        if (mom) {
+          activeCharts.momentum = new Chart(momEl, {
+            type: 'bar',
+            data: {
+              labels: mom.labels,
+              datasets: [{
+                data: mom.values,
+                backgroundColor: mom.values.map(v => v >= 0 ? 'rgba(16, 185, 129, 0.82)' : 'rgba(56, 189, 248, 0.82)'),
+                borderRadius: 4,
+                barPercentage: 0.72
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: '#9CA3AF', font: { size: 10 } } },
+                y: { min: -100, max: 100, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { display: false } }
+              }
+            }
+          });
+        }
+      }
+
+      // 2. Team Points Progression Line Chart
+      const progEl = document.getElementById('team-progression-chart');
+      if (progEl && state.view === 'team-detail') {
+        const pts = TEAM_PROGRESSION[state.activeTeamId];
+        if (pts) {
+          activeCharts.progression = new Chart(progEl, {
+            type: 'line',
+            data: {
+              labels: pts.map((_, i) => `W${i + 1}`),
+              datasets: [{
+                label: 'Poin',
+                data: pts,
+                borderColor: '#10B981',
+                backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                fill: true,
+                tension: 0.32,
+                pointRadius: 3,
+                pointBackgroundColor: '#10B981'
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: '#9CA3AF', font: { size: 10 } } },
+                y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9CA3AF', font: { size: 10 } } }
+              }
+            }
+          });
+        }
+      }
+
+      // 3. Player Analytics Radar Chart
+      const radEl = document.getElementById('player-radar-chart');
+      if (radEl && state.view === 'player-detail') {
+        const p = PLAYERS[state.activePlayerId];
+        const baseData = PLAYER_RADAR[state.activePlayerId] || [70, 70, 70, 70, 70, 70];
+        const datasets = [{
+          label: p.name,
+          data: baseData,
+          borderColor: '#10B981',
+          backgroundColor: 'rgba(16, 185, 129, 0.22)',
+          pointBackgroundColor: '#10B981',
+          borderWidth: 2
+        }];
+        if (state.comparePlayerId && PLAYERS[state.comparePlayerId]) {
+          datasets.push({
+            label: PLAYERS[state.comparePlayerId].name,
+            data: PLAYER_RADAR[state.comparePlayerId] || [65, 65, 65, 65, 65, 65],
+            borderColor: '#8B5CF6',
+            backgroundColor: 'rgba(139, 92, 246, 0.22)',
+            pointBackgroundColor: '#8B5CF6',
+            borderWidth: 2
+          });
+        }
+        activeCharts.radar = new Chart(radEl, {
+          type: 'radar',
+          data: {
+            labels: ['Goals/90', 'Assists/90', 'Shots/90', 'Creativity', 'Defense', 'Minutes'],
+            datasets
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#E5E7EB', font: { size: 11 } } } },
+            scales: {
+              r: {
+                min: 0, max: 100,
+                ticks: { display: false, stepSize: 25 },
+                grid: { color: 'rgba(255,255,255,0.08)' },
+                angleLines: { color: 'rgba(255,255,255,0.08)' },
+                pointLabels: { color: '#D1D5DB', font: { size: 10 } }
+              }
+            }
+          }
+        });
+      }
+    }
+
+
+    const PITCH_FORMATIONS = {
+      home: [
+        [[-4.2,0],[-2.8,-2.1],[-2.9,-0.7],[-2.9,0.7],[-2.8,2.1],[-1.4,-1.3],[-1.6,0],[-1.4,1.3],[-0.3,-2.0],[-0.2,0],[-0.3,2.0]],
+        [[-3.8,0],[-1.5,-2.0],[-1.7,-0.6],[-1.7,0.7],[-1.4,2.1],[0.4,-1.4],[0.1,0.1],[0.6,1.4],[2.2,-1.9],[2.0,0.1],[2.3,1.8]],
+        [[-3.5,0],[-0.8,-1.8],[-1.1,-0.5],[-1.1,0.8],[-0.6,2.1],[1.1,-1.1],[0.9,0.3],[1.7,1.4],[2.9,-1.3],[3.4,0.2],[2.7,1.45]],
+        [[-4.3,0],[-3.2,-1.7],[-3.4,-0.5],[-3.4,0.6],[-3.1,1.7],[-2.1,-1.0],[-2.2,0.2],[-2.0,1.2],[-0.8,-1.4],[-0.4,0],[-0.8,1.4]]
+      ],
+      away: [
+        [[4.2,0],[2.8,-2.1],[2.9,-0.7],[2.9,0.7],[2.8,2.1],[1.6,-0.9],[1.6,0.9],[0.7,-1.9],[0.7,0],[0.7,1.9],[0.2,0.1]],
+        [[4.1,0],[2.4,-1.8],[2.6,-0.6],[2.6,0.6],[2.4,1.8],[1.2,-0.8],[1.3,0.8],[0.1,-1.8],[0.4,-0.1],[0.2,1.6],[-0.8,0.2]],
+        [[4.4,0],[3.5,-1.5],[3.6,-0.4],[3.6,0.6],[3.3,1.6],[2.4,-0.7],[2.5,0.8],[1.7,-1.4],[1.9,0.2],[1.8,1.5],[0.4,-0.2]],
+        [[3.6,0],[1.0,-1.8],[1.2,-0.5],[1.2,0.7],[0.9,1.8],[-0.9,-1.2],[-0.7,0.2],[-1.3,1.3],[-2.7,-1.4],[-3.2,0.1],[-2.6,1.3]]
+      ]
+    };
+
+    let live2DTimer = null;
+    let live2DRaf = null;
+
+    function stopLive2DPitch() {
+      if (live2DTimer) {
+        clearInterval(live2DTimer);
+        live2DTimer = null;
+      }
+      if (live2DRaf) {
+        cancelAnimationFrame(live2DRaf);
+        live2DRaf = null;
+      }
+    }
+
+    function startLive2DPitch() {
+      stopLive2DPitch();
+      if (state.view !== 'match-detail' || state.matchTab !== 'overview') return;
+      const pitchEl = document.getElementById('live-2d-pitch');
+      const playersEl = document.getElementById('live-2d-players');
+      const ballEl = document.getElementById('live-2d-ball');
+      const ballRing = document.getElementById('live-2d-ball-ring');
+      const trailEl = document.getElementById('live-2d-ball-trail');
+      const passGroup = document.getElementById('live-2d-pass-group');
+      const zoneGlow = document.getElementById('live-zone-glow');
+      const headEl = document.getElementById('live-pitch-headline');
+      const subEl = document.getElementById('live-pitch-subtext');
+      const zoneBadge = document.getElementById('live-pitch-zone');
+      const toastEl = document.getElementById('live-2d-action-toast');
+      if (!pitchEl || !playersEl || !ballEl) return;
+
+      const m = MATCHES.find(x => x.id === state.activeMatchId) || MATCHES[0];
+      const h = TEAMS[m.homeId], a = TEAMS[m.awayId];
+      const isLive = m.status === 'LIVE';
+      const isFinished = m.status === 'FINISHED';
+
+      const mapX = (x) => ((x + 4.8) / 9.6) * 100;
+      const mapY = (z) => ((z + 3.1) / 6.2) * 100;
+
+      // Create 22 persistent player DOM nodes for smooth CSS/RAF transitions
+      const homeNodes = [];
+      const awayNodes = [];
+      playersEl.innerHTML = '';
+      for (let i = 0; i < 11; i++) {
+        const hn = document.createElement('div');
+        hn.className = 'absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-emerald-500 border-2 border-bg text-[8px] sm:text-[9px] font-bold text-bg flex items-center justify-center shadow tabular-nums transition-all duration-1000 ease-in-out';
+        hn.textContent = String(i + 1);
+        playersEl.appendChild(hn);
+        homeNodes.push(hn);
+
+        const an = document.createElement('div');
+        an.className = 'absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-sky-400 border-2 border-bg text-[8px] sm:text-[9px] font-bold text-bg flex items-center justify-center shadow tabular-nums transition-all duration-1000 ease-in-out';
+        an.textContent = String(i + 1);
+        playersEl.appendChild(an);
+        awayNodes.push(an);
+      }
+
+      // Autonomous real-time play sequence (like ESPN GameCast live feed)
+      const liveSequence = isLive ? [
+        {
+          formIdx: 1, side: 'home', ball: [58, 46], trail: 'M 42 52 Q 50 44 58 46', isShot: false,
+          headline: `${h.short} menguasai lini tengah`,
+          sub: 'Sirkulasi bola cepat dari gelandang bertahan ke sisi kanan',
+          zone: `${h.short} Possession`,
+          action: `⚽ ${h.short} Build-Up Play`
+        },
+        {
+          formIdx: 2, side: 'home', ball: [78, 72], trail: 'M 58 46 Q 69 62 78 72', isShot: false,
+          headline: `${h.short} menusuk sisi kanan!`,
+          sub: 'Umpan terobosan menembus garis pertahanan lawan',
+          zone: `${h.short} Dangerous Attack`,
+          action: `🔥 ${h.short} Dangerous Attack`
+        },
+        {
+          formIdx: 2, side: 'home', ball: [95, 47], trail: 'M 78 72 Q 88 57 96 47', isShot: true,
+          headline: `⚡ TEMBAKAN ON TARGET • ${h.short}!`,
+          sub: 'Bola melengkung menuju sudut gawang — tekanan meningkat tajam',
+          zone: 'Shot on Target',
+          action: `⚡ ${h.short} Shot on Target`
+        },
+        {
+          formIdx: 0, side: 'away', ball: [44, 54], trail: 'M 64 48 Q 54 55 44 54', isShot: false,
+          headline: `${a.short} mencoba keluar dari tekanan`,
+          sub: 'Transisi balik cepat melalui sisi kiri lapangan',
+          zone: `${a.short} Counter`,
+          action: `🔄 ${a.short} Counter Attack`
+        },
+        {
+          formIdx: 3, side: 'away', ball: [22, 34], trail: 'M 44 54 Q 32 41 22 34', isShot: false,
+          headline: `${a.short} masuk sepertiga akhir`,
+          sub: 'Umpan silang mengarah ke kotak penalti lawan',
+          zone: `${a.short} Attack`,
+          action: `🎯 ${a.short} Cross into Box`
+        }
+      ] : isFinished ? [
+        {
+          formIdx: 2, side: 'home', ball: [95, 47], trail: 'M 78 72 Q 88 57 96 47', isShot: true,
+          headline: `Momen Kunci • ${h.short} ${m.homeScore} - ${m.awayScore} ${a.short}`,
+          sub: 'Replay lintasan peluang terbaik pertandingan',
+          zone: 'Full Time',
+          action: `FT • ${h.short} ${m.homeScore} - ${m.awayScore} ${a.short}`
+        },
+        {
+          formIdx: 1, side: 'home', ball: [62, 50], trail: 'M 46 52 Q 54 48 62 50', isShot: false,
+          headline: `Dominasi Zona • ${h.short} vs ${a.short}`,
+          sub: 'Distribusi posisi rata-rata kedua tim sepanjang 90 menit',
+          zone: 'Tactical Summary',
+          action: `📊 Rata-rata Posisi Tim`
+        }
+      ] : [
+        {
+          formIdx: 0, side: 'home', ball: [50, 50], trail: '', isShot: false,
+          headline: `Formasi Awal • Kick-Off ${m.timeWib}`,
+          sub: `${m.stadium} • Siaran langsung siap dimulai`,
+          zone: 'Pre-Match',
+          action: `⏱️ Menunggu Kick-Off ${m.timeWib}`
+        }
+      ];
+
+      const passPairs = [[5, 6], [6, 7], [7, 10], [6, 9], [5, 8]];
+      let stepIdx = 0;
+
+      function applyStep(idx) {
+        const st = liveSequence[idx % liveSequence.length];
+        const hF = PITCH_FORMATIONS.home[st.formIdx];
+        const aF = PITCH_FORMATIONS.away[st.formIdx];
+
+        for (let i = 0; i < 11; i++) {
+          const jx = (Math.sin(idx * 2.1 + i) * 1.1);
+          const jy = (Math.cos(idx * 1.7 + i) * 1.4);
+          homeNodes[i].style.left = `${Math.max(4, Math.min(96, mapX(hF[i][0]) + jx))}%`;
+          homeNodes[i].style.top = `${Math.max(8, Math.min(92, mapY(hF[i][1]) + jy))}%`;
+          awayNodes[i].style.left = `${Math.max(4, Math.min(96, mapX(aF[i][0]) - jx))}%`;
+          awayNodes[i].style.top = `${Math.max(8, Math.min(92, mapY(aF[i][1]) - jy))}%`;
+        }
+
+        // Update ball position & styling
+        ballEl.style.left = `${st.ball[0]}%`;
+        ballEl.style.top = `${st.ball[1]}%`;
+        if (ballRing) {
+          ballRing.className = st.isShot
+            ? 'absolute inset-0 -m-2.5 rounded-full bg-violet-400/50 animate-ping'
+            : (st.side === 'away' ? 'absolute inset-0 -m-2 rounded-full bg-sky-400/40 animate-ping' : 'absolute inset-0 -m-2 rounded-full bg-emerald-400/40 animate-ping');
+        }
+
+        // Update dynamic passing network SVG
+        if (passGroup) {
+          if (st.formIdx === 0 && !isLive) {
+            passGroup.innerHTML = '';
+          } else {
+            const srcF = st.side === 'away' ? aF : hF;
+            const strokeCol = st.side === 'away' ? 'rgba(56,189,248,0.45)' : 'rgba(52,211,153,0.45)';
+            passGroup.innerHTML = passPairs.map(pair => {
+              const p1 = srcF[pair[0]], p2 = srcF[pair[1]];
+              return `<line x1="${mapX(p1[0])}" y1="${mapY(p1[1])}" x2="${mapX(p2[0])}" y2="${mapY(p2[1])}" stroke="${strokeCol}" stroke-width="0.55" stroke-dasharray="1.6,1.4" class="dash-flow" />`;
+            }).join('');
+          }
+        }
+
+        // Update ball trajectory trail
+        if (trailEl) {
+          if (st.trail) {
+            trailEl.setAttribute('d', st.trail);
+            trailEl.setAttribute('stroke', st.isShot ? '#8B5CF6' : (st.side === 'away' ? '#38BDF8' : '#10B981'));
+            trailEl.setAttribute('opacity', st.isShot ? '0.95' : '0.65');
+          } else {
+            trailEl.setAttribute('opacity', '0');
+          }
+        }
+
+        // Update attacking zone glow
+        if (zoneGlow) {
+          if (st.formIdx === 2) {
+            zoneGlow.className = 'absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-emerald-500/25 to-transparent transition-all duration-1000 opacity-100';
+          } else if (st.formIdx === 3) {
+            zoneGlow.className = 'absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-sky-500/25 to-transparent transition-all duration-1000 opacity-100';
+          } else {
+            zoneGlow.className = 'absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-emerald-500/15 to-transparent transition-all duration-1000 opacity-0';
+          }
+        }
+
+        // Update live text HUD
+        if (headEl) headEl.textContent = st.headline;
+        if (subEl) subEl.textContent = st.sub;
+        if (zoneBadge) {
+          zoneBadge.textContent = st.zone;
+          zoneBadge.className = st.isShot
+            ? 'shrink-0 text-[10px] px-2 py-0.5 rounded-full ai-border text-violet-300 font-semibold tabular-nums'
+            : (st.side === 'away'
+              ? 'shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-300 font-semibold tabular-nums'
+              : 'shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-semibold tabular-nums');
+        }
+        if (toastEl) {
+          toastEl.textContent = st.action;
+          toastEl.className = st.isShot
+            ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-bg/90 backdrop-blur-md border border-violet-500/60 text-[10px] font-bold text-violet-200 whitespace-nowrap shadow-lg transition-all duration-500'
+            : 'absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-bg/85 backdrop-blur-md border border-emerald-500/40 text-[10px] font-bold text-white whitespace-nowrap shadow-lg transition-all duration-500';
+        }
+      }
+
+      applyStep(0);
+      if (liveSequence.length > 1) {
+        live2DTimer = setInterval(() => {
+          if (state.view !== 'match-detail' || state.matchTab !== 'overview') {
+            stopLive2DPitch();
+            return;
+          }
+          stepIdx = (stepIdx + 1) % liveSequence.length;
+          applyStep(stepIdx);
+        }, isLive ? 2800 : 4200);
+      }
+    }
+
+    function updateSpoilerIndicators() {
+      const badge = document.getElementById('spoiler-badge');
+      const mobBtn = document.getElementById('mobile-spoiler-btn');
+      if (badge) {
+        badge.textContent = state.spoilerFree ? 'ON' : 'OFF';
+        badge.className = state.spoilerFree
+          ? 'text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold'
+          : 'text-[10px] px-1.5 py-0.5 rounded bg-elevated text-gray-400';
+      }
+      if (mobBtn) {
+        mobBtn.className = state.spoilerFree
+          ? 'p-2 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 transition'
+          : 'p-2 rounded-lg bg-surface border border-line text-gray-400 hover:text-white transition';
+      }
+    }
+
+    function renderAll() {
+      renderNavigation();
+      renderPinnedBars();
+      updateSpoilerIndicators();
+      document.getElementById('desktop-ai-brief').innerHTML = aiDailyBriefHtml(false);
+
+      const main = document.getElementById('main-content');
+      if (state.view === 'matches') main.innerHTML = renderMatchesView();
+      else if (state.view === 'match-detail') main.innerHTML = renderMatchDetailView();
+      else if (state.view === 'my-teams') main.innerHTML = renderMyTeamsView();
+      else if (state.view === 'team-detail') main.innerHTML = renderTeamDetailView();
+      else if (state.view === 'player-detail') main.innerHTML = renderPlayerDetailView();
+      else if (state.view === 'live-wall') main.innerHTML = renderLiveWallView();
+      else if (state.view === 'leagues') main.innerHTML = renderLeaguesView();
+      else if (state.view === 'news') main.innerHTML = renderNewsView();
+
+      const dWa = document.getElementById('desktop-wa-btn');
+      const mWa = document.getElementById('mobile-wa-btn');
+      const rBtn = document.getElementById('role-toggle-btn');
+      if (dWa) dWa.classList.toggle('hidden', !state.isVipUser);
+      if (mWa) mWa.classList.toggle('hidden', !state.isVipUser);
+      if (rBtn) rBtn.textContent = state.isVipUser ? 'Role: VIP (WA)' : 'Role: Public';
+
+      lucide.createIcons();
+      renderActiveCharts();
+      startLive2DPitch();
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) {
+        if (e.target.id === 'player-sheet-overlay') document.getElementById('player-sheet-overlay').classList.add('hidden');
+        if (e.target.id === 'copilot-overlay') {
+          state.copilotOpen = false;
+          document.getElementById('copilot-overlay').classList.add('hidden');
+        }
+        if (e.target.id === 'wa-alerts-overlay') {
+          document.getElementById('wa-alerts-overlay').classList.add('hidden');
+        }
+        return;
+      }
+
+      const action = btn.dataset.action;
+      if (action === 'nav') {
+        state.view = btn.dataset.view;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderAll();
+      } else if (action === 'set-date') {
+        state.selectedDate = btn.dataset.date;
+        state.matchFilter = 'all';
+        renderAll();
+      } else if (action === 'set-filter') {
+        state.matchFilter = btn.dataset.filter;
+        renderAll();
+      } else if (action === 'toggle-pin') {
+        const mid = btn.dataset.match;
+        if (state.pinnedMatchIds.includes(mid)) {
+          state.pinnedMatchIds = state.pinnedMatchIds.filter(id => id !== mid);
+          showToast('Match dilepas dari Pinned Bar');
+        } else {
+          state.pinnedMatchIds.unshift(mid);
+          showToast('Match di-pin! Skor live tampil di bar atas');
+        }
+        saveState();
+        renderAll();
+      } else if (action === 'toggle-reminder') {
+        const mid = btn.dataset.match;
+        if (state.reminderMatchIds.includes(mid)) {
+          state.reminderMatchIds = state.reminderMatchIds.filter(id => id !== mid);
+          showToast('Pengingat laga dinonaktifkan');
+        } else {
+          state.reminderMatchIds.push(mid);
+          showToast('Pengingat H-15 menit diaktifkan (Web / Telegram)');
+        }
+        saveState();
+        renderAll();
+      } else if (action === 'toggle-fav') {
+        const tid = btn.dataset.team;
+        if (state.favoriteTeamIds.includes(tid)) {
+          state.favoriteTeamIds = state.favoriteTeamIds.filter(id => id !== tid);
+          showToast(`${TEAMS[tid].name} dihapus dari Tim Favorit`);
+        } else {
+          state.favoriteTeamIds.push(tid);
+          showToast(`${TEAMS[tid].name} ditambahkan ke Tim Favorit`);
+        }
+        saveState();
+        renderAll();
+      } else if (action === 'open-match') {
+        state.activeMatchId = btn.dataset.match;
+        state.matchTab = 'overview';
+        state.catchMeUpOpen = false;
+        state.view = 'match-detail';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderAll();
+      } else if (action === 'set-match-tab') {
+        state.matchTab = btn.dataset.tab;
+        renderAll();
+      } else if (action === 'toggle-catch-me-up') {
+        state.catchMeUpOpen = !state.catchMeUpOpen;
+        renderAll();
+      } else if (action === 'vote-poll') {
+        state.userPolls[btn.dataset.match] = btn.dataset.choice;
+        saveState();
+        showToast('Vote kamu berhasil disimpan');
+        renderAll();
+      } else if (action === 'open-team') {
+        state.activeTeamId = btn.dataset.team;
+        state.teamTab = 'overview';
+        state.view = 'team-detail';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderAll();
+      } else if (action === 'set-team-tab') {
+        state.teamTab = btn.dataset.tab;
+        renderAll();
+      } else if (action === 'open-league') {
+        state.activeLeagueId = btn.dataset.league;
+        state.view = 'leagues';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderAll();
+      } else if (action === 'set-league-tab') {
+        state.leagueTab = btn.dataset.tab;
+        renderAll();
+      } else if (action === 'set-news-filter') {
+        state.newsFilter = btn.dataset.filter;
+        renderAll();
+      } else if (action === 'toggle-vip-role') {
+        state.isVipUser = !state.isVipUser;
+        showToast(state.isVipUser ? 'Mode VIP aktif: WA Smart Alerts tampil' : 'Mode Public: WA Smart Alerts disembunyikan');
+        renderAll();
+      } else if (action === 'open-wa-alerts') {
+        document.getElementById('wa-alerts-overlay').classList.remove('hidden');
+        renderWaAlertsModal();
+      } else if (action === 'close-wa-alerts') {
+        document.getElementById('wa-alerts-overlay').classList.add('hidden');
+      } else if (action === 'test-wa-alert') {
+        showToast('Pesan tes terkirim ke WhatsApp (+62 812-****-890)');
+      } else if (action === 'toggle-wa-preset') {
+        const k = btn.dataset.key;
+        state.waPresets[k] = !state.waPresets[k];
+        renderWaAlertsModal();
+      } else if (action === 'toggle-wa-quiet') {
+        state.waQuietHours = !state.waQuietHours;
+        renderWaAlertsModal();
+      } else if (action === 'add-wa-rule') {
+        const tgt = document.getElementById('wa-rule-target')?.value || 'Pinned Match';
+        const ev = document.getElementById('wa-rule-event')?.value || 'Gol / Kartu Merah';
+        state.waCustomRules.unshift({ id: 'r' + Date.now(), target: tgt, event: ev, enabled: true });
+        showToast(`Rule WA ditambahkan: ${tgt} • ${ev}`);
+        renderWaAlertsModal();
+      } else if (action === 'delete-wa-rule') {
+        state.waCustomRules = state.waCustomRules.filter(r => r.id !== btn.dataset.id);
+        renderWaAlertsModal();
+      } else if (action === 'toggle-ai-brief') {
+        state.aiBriefCollapsed = !state.aiBriefCollapsed;
+        saveState();
+        renderAll();
+      } else if (action === 'open-player-sheet') {
+        openPlayerSheet(btn.dataset.player);
+      } else if (action === 'close-player-sheet') {
+        document.getElementById('player-sheet-overlay').classList.add('hidden');
+      } else if (action === 'open-player-full') {
+        document.getElementById('player-sheet-overlay').classList.add('hidden');
+        state.activePlayerId = btn.dataset.player;
+        state.view = 'player-detail';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderAll();
+      } else if (action === 'player-toast') {
+        showToast(btn.dataset.name);
+      } else if (action === 'toggle-spoiler') {
+        state.spoilerFree = !state.spoilerFree;
+        saveState();
+        showToast(state.spoilerFree ? 'Spoiler-Free aktif: skor FT disembunyikan' : 'Spoiler-Free dimatikan');
+        renderAll();
+      } else if (action === 'cmd-toggle-spoiler') {
+        state.spoilerFree = !state.spoilerFree;
+        saveState();
+        renderAll();
+        renderCommandBar();
+        showToast(state.spoilerFree ? 'Spoiler-Free aktif' : 'Spoiler-Free dimatikan');
+      } else if (action === 'export-ics') {
+        downloadMatchIcs(btn.dataset.match);
+      } else if (action === 'open-copilot') {
+        state.copilotOpen = true;
+        state.cmdMode = 'search';
+        document.getElementById('copilot-overlay').classList.remove('hidden');
+        renderCommandBar();
+        setTimeout(() => document.getElementById('copilot-input')?.focus(), 80);
+      } else if (action === 'set-cmd-mode') {
+        state.cmdMode = btn.dataset.mode;
+        renderCommandBar();
+      } else if (action === 'clear-copilot') {
+        state.copilotMessages = [{ role: 'ai', text: 'Sesi chat dibersihkan. Silakan tanya jadwal, skor, atau perbandingan tim.', card: null }];
+        renderCopilotMessages();
+      } else if (action === 'submit-copilot-input') {
+        const inp = document.getElementById('copilot-input');
+        if (inp && inp.value.trim()) {
+          state.cmdMode = 'ai';
+          handleCopilotQuery(inp.value);
+          inp.value = '';
+          state.cmdQuery = '';
+          renderCommandBar();
+        }
+      } else if (action === 'close-copilot') {
+        state.copilotOpen = false;
+        document.getElementById('copilot-overlay').classList.add('hidden');
+      } else if (action === 'ask-copilot-preset') {
+        state.copilotOpen = true;
+        state.cmdMode = 'ai';
+        document.getElementById('copilot-overlay').classList.remove('hidden');
+        renderCommandBar();
+        handleCopilotQuery(btn.dataset.query);
+      } else if (action === 'open-team-from-cmd') {
+        state.copilotOpen = false;
+        document.getElementById('copilot-overlay').classList.add('hidden');
+        state.activeTeamId = btn.dataset.team;
+        state.teamTab = 'overview';
+        state.view = 'team-detail';
+        renderAll();
+      } else if (action === 'open-player-from-cmd') {
+        state.copilotOpen = false;
+        document.getElementById('copilot-overlay').classList.add('hidden');
+        state.activePlayerId = btn.dataset.player;
+        state.view = 'player-detail';
+        renderAll();
+      } else if (action === 'open-match-from-copilot') {
+        state.copilotOpen = false;
+        document.getElementById('copilot-overlay').classList.add('hidden');
+        state.activeMatchId = btn.dataset.match;
+        state.matchTab = 'overview';
+        state.view = 'match-detail';
+        renderAll();
+      } else if (action === 'open-league-from-copilot') {
+        state.copilotOpen = false;
+        document.getElementById('copilot-overlay').classList.add('hidden');
+        state.activeLeagueId = btn.dataset.league;
+        state.view = 'leagues';
+        renderAll();
+      }
+    });
+
+    document.getElementById('copilot-input').addEventListener('input', (e) => {
+      state.cmdQuery = e.target.value;
+      if (state.cmdMode === 'search') renderCommandBar();
+    });
+
+    document.getElementById('copilot-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('copilot-input');
+      if (!input.value.trim()) return;
+      state.cmdMode = 'ai';
+      renderCommandBar();
+      handleCopilotQuery(input.value);
+      input.value = '';
+      state.cmdQuery = '';
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'compare-player-select') {
+        state.comparePlayerId = e.target.value;
+        renderAll();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        state.copilotOpen = !state.copilotOpen;
+        document.getElementById('copilot-overlay').classList.toggle('hidden', !state.copilotOpen);
+        if (state.copilotOpen) {
+          state.cmdMode = 'search';
+          renderCommandBar();
+          setTimeout(() => document.getElementById('copilot-input')?.focus(), 50);
+        }
+      } else if (e.key === 'Escape') {
+        document.getElementById('player-sheet-overlay').classList.add('hidden');
+        document.getElementById('copilot-overlay').classList.add('hidden');
+        state.copilotOpen = false;
+      }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

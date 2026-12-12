@@ -1,0 +1,29 @@
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Server-Sent Events (SSE) — wajib flush_interval -1 tanpa buffering
+	handle /api/v1/stream/* {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			header_down X-Accel-Buffering no
+		}
+	}
+
+	# AI Copilot Streaming (SSE)
+	handle /api/v1/ai/copilot/stream {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			header_down X-Accel-Buffering no
+		}
+	}
+
+	# REST API & Auth Endpoints (Same-Origin HttpOnly Cookie)
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# Next.js Frontend (Landing Page + Dashboard)
+	handle {
+		reverse_proxy web:3000
+	}
+}

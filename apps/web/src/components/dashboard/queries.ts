@@ -1,0 +1,195 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient, useQueries } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type {
+  AISummary,
+  DailyBrief,
+  LeadersResponse,
+  Match,
+  MatchDetail,
+  PlayerDetail,
+  SearchResult,
+  StandingRow,
+  TeamDetail,
+  User,
+  WAAlertRule,
+} from "@/lib/types";
+import { useUI } from "@/stores/ui";
+
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: () => api<{ user: User }>("/api/v1/auth/me").then((r) => r.user),
+    retry: false,
+  });
+}
+
+export function useMatches(date?: string, status?: string) {
+  const params = new URLSearchParams();
+  if (date) params.set("date", date);
+  if (status) params.set("status", status);
+  const qs = params.toString();
+  return useQuery({
+    queryKey: ["matches", date ?? "", status ?? ""],
+    queryFn: () =>
+      api<{ matches: Match[] }>(`/api/v1/matches${qs ? `?${qs}` : ""}`).then((r) => r.matches),
+  });
+}
+
+export function useMatch(id: string) {
+  return useQuery({
+    queryKey: ["match", id],
+    queryFn: () => api<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`),
+    enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.match.status === "LIVE" ? 20_000 : false),
+  });
+}
+
+export function usePinnedMatches(ids: string[]) {
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["match", id],
+      queryFn: () => api<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`),
+      staleTime: 30_000,
+    })),
+  });
+  return results
+    .map((r) => r.data?.match)
+    .filter((m): m is Match => Boolean(m));
+}
+
+export function useServerPins() {
+  return useQuery({
+    queryKey: ["pins"],
+    queryFn: () => api<{ match_ids: string[] }>("/api/v1/me/pins").then((r) => r.match_ids),
+    retry: false,
+  });
+}
+
+export function useFavorites() {
+  return useQuery({
+    queryKey: ["favorites"],
+    queryFn: () => api<{ team_ids: string[] }>("/api/v1/me/favorites").then((r) => r.team_ids),
+    retry: false,
+  });
+}
+
+export function usePinToggle() {
+  const pinned = useUI((s) => s.pinned);
+  const togglePin = useUI((s) => s.togglePin);
+  const queryClient = useQueryClient();
+  return (matchId: string) => {
+    const isPinned = pinned.includes(matchId);
+    togglePin(matchId);
+    api(`/api/v1/me/pins/${encodeURIComponent(matchId)}`, {
+      method: isPinned ? "DELETE" : "POST",
+    })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["pins"] }))
+      .catch(() => {
+        // Local pin still works for signed-out users; server sync is best effort.
+      });
+  };
+}
+
+export function useStandings(leagueId: string) {
+  return useQuery({
+    queryKey: ["standings", leagueId],
+    queryFn: () =>
+      api<{ league?: { id: string; name: string }; season?: string; rows: StandingRow[] }>(
+        `/api/v1/leagues/${encodeURIComponent(leagueId)}/standings`,
+      ),
+    enabled: Boolean(leagueId),
+  });
+}
+
+export function useLeaders(leagueId: string) {
+  return useQuery({
+    queryKey: ["leaders", leagueId],
+    queryFn: () => api<LeadersResponse>(`/api/v1/leagues/${encodeURIComponent(leagueId)}/leaders`),
+    enabled: Boolean(leagueId),
+  });
+}
+
+export function useTeam(id: string) {
+  return useQuery({
+    queryKey: ["team", id],
+    queryFn: () => api<TeamDetail>(`/api/v1/teams/${encodeURIComponent(id)}`),
+    enabled: Boolean(id),
+  });
+}
+
+export function usePlayer(id: string) {
+  return useQuery({
+    queryKey: ["player", id],
+    queryFn: () => api<PlayerDetail>(`/api/v1/players/${encodeURIComponent(id)}`),
+    enabled: Boolean(id),
+  });
+}
+
+export function useSearch(query: string, limit = 8) {
+  const q = query.trim();
+  return useQuery({
+    queryKey: ["search", q, limit],
+    queryFn: () =>
+      api<{ results: SearchResult[] }>(
+        `/api/v1/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+      ).then((r) => r.results),
+    enabled: q.length > 0,
+    staleTime: 30_000,
+  });
+}
+
+export function useDailyBrief(enabled: boolean) {
+  return useQuery({
+    queryKey: ["daily-brief"],
+    queryFn: () => api<DailyBrief>("/api/v1/ai/daily-brief"),
+    enabled,
+    retry: false,
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useAISummary(matchId: string, kind: "preview" | "catchup" | "recap", enabled: boolean) {
+  return useQuery({
+    queryKey: ["ai", kind, matchId],
+    queryFn: () =>
+      api<AISummary>(`/api/v1/ai/matches/${encodeURIComponent(matchId)}/${kind}`),
+    enabled: enabled && Boolean(matchId),
+    retry: false,
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useWAAlerts(enabled: boolean) {
+  return useQuery({
+    queryKey: ["wa-alerts"],
+    queryFn: () => api<{ rules: WAAlertRule[] }>("/api/v1/vip/wa-alerts").then((r) => r.rules),
+    enabled,
+    retry: false,
+  });
+}
+
+export function useWAAlertMutations() {
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["wa-alerts"] });
+  const create = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api<WAAlertRule>("/api/v1/vip/wa-alerts", { method: "POST", body }),
+    onSuccess: invalidate,
+  });
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api<WAAlertRule>(`/api/v1/vip/wa-alerts/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body,
+      }),
+    onSuccess: invalidate,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api(`/api/v1/vip/wa-alerts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSuccess: invalidate,
+  });
+  return { create, update, remove };
+}

@@ -19,10 +19,23 @@ then `sudo systemctl reload caddy`.
 
 ## Caveats
 
-- Some VPS IP ranges get HTTP 403 from `site.api.espn.com` (verified on jkt).
+- Some VPS IP ranges get HTTP 403 from `site.api.espn.com` (verified on one
+  datacenter VPS).
   Live ingestion then stays empty; route egress via a residential host or keep
   the ingestion worker there.
 - Images are built from this repo (`docker compose build api web` before `up`,
   or pull from a registry if you add one).
 - `.env` stays out of git. `APP_URL` must match the public hostname so OAuth
   redirects and cookies are correct.
+
+## ESPN returns 403 on some VPS ranges
+
+Run the egress proxy on a residential/tailnet host ESPN accepts:
+
+```sh
+cd deploy/egress && cp .env.example .env   # EGRESS_BIND_IP = tailnet IP
+docker compose up -d
+```
+
+Then set `ESPN_PROXY_URL=http://<host-tailnet-ip>:3128` in `deploy/.env` on the
+VPS and recreate the API. Verified: blocked VPS → proxy host → ESPN returns 200.

@@ -35,6 +35,15 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           "$(go env GOPATH)/bin/govulncheck" ./...
 
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v "$PWD/services/api:/app" -w /app \
+            golangci/golangci-lint:latest-alpine golangci-lint run --timeout=5m
+
   web:
     name: pnpm typecheck + build
     runs-on: ubuntu-latest
@@ -66,6 +75,69 @@ jobs:
         run: cp deploy/.env.example deploy/.env && docker compose -f deploy/docker-compose.yml config >/dev/null
       - name: vps compose
         run: docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml config >/dev/null
+
+  osv:
+    name: osv lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: scan go + pnpm lockfiles
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            ghcr.io/google/osv-scanner:latest scan \
+            -L services/api/go.mod -L apps/web/pnpm-lock.yaml --format table
+
+  docker:
+    name: docker ${{ matrix.image }}
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            context: ./services/api
+          - image: web
+            context: ./apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          tags: pitchpulse-${{ matrix.image }}:pr
+          platforms: linux/amd64
+          load: true
+          pull: true
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: trivy (advisory)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: pitchpulse-${{ matrix.image }}:pr
+          format: sarif
+          output: trivy-${{ matrix.image }}.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ matrix.image }}
+          path: trivy-${{ matrix.image }}.sarif
+
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            zricethezav/gitleaks:latest detect \
+            --source /repo --config /repo/.gitleaks.toml --redact
 
   integration:
     name: postgres integration
@@ -122,8 +194,18 @@ jobs:
           cp .env.example .env
           sed -i 's/^COOKIE_SECURE=.*/COOKIE_SECURE=false/' .env
           sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
+          # Compose may use an external pg_shared network instead of its own postgres.
+          docker network create pg_shared 2>/dev/null || true
+          docker run -d --name pg-shared --network pg_shared \
+            -e POSTGRES_DB=pitchpulse_dev -e POSTGRES_USER=pitchpulse_dev \
+            -e POSTGRES_PASSWORD=changeme_strong_pw postgres:16-alpine
+          for _ in $(seq 1 30); do
+            if docker exec pg-shared psql -U pitchpulse_dev -d pitchpulse_dev -c 'select 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec -i pg-shared psql -U pitchpulse_dev -d pitchpulse_dev -q < db/schema.sql
           docker compose up -d --build
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -fsS http://localhost:13000/healthz >/dev/null; then exit 0; fi
             sleep 2
           done
@@ -152,3 +234,13 @@ jobs:
       - name: logs on failure
         if: failure()
         run: docker compose logs --tail=120 api web
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [go, lint, web, compose, osv, docker, secret-scan, integration, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: fail if any job failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

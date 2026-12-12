@@ -6,15 +6,6 @@ import (
 	"github.com/pitchpulse/api/internal/platform/eventbus"
 )
 
-type eventSnapshot struct {
-	ID         string
-	Minute     string
-	EventType  string
-	Side       string
-	PlayerName string
-	Detail     string
-}
-
 type matchSnapshot struct {
 	ID         string
 	LeagueID   string

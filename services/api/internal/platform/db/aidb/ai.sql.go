@@ -7,7 +7,175 @@ package aidb
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const getCachedSummary = `-- name: GetCachedSummary :one
+SELECT cache_key, summary_type, entity_id, payload_json, model, created_at, expires_at FROM ai_summaries WHERE cache_key = $1
+`
+
+func (q *Queries) GetCachedSummary(ctx context.Context, cacheKey string) (AiSummary, error) {
+	row := q.db.QueryRow(ctx, getCachedSummary, cacheKey)
+	var i AiSummary
+	err := row.Scan(
+		&i.CacheKey,
+		&i.SummaryType,
+		&i.EntityID,
+		&i.PayloadJson,
+		&i.Model,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const getMatchContext = `-- name: GetMatchContext :one
+SELECT m.id,
+       m.league_id,
+       l.name AS league_name,
+       m.home_team_id,
+       h.name AS home_team_name,
+       h.form_last5 AS home_form,
+       m.away_team_id,
+       a.name AS away_team_name,
+       a.form_last5 AS away_form,
+       m.kickoff_at,
+       m.status,
+       m.minute,
+       m.home_score,
+       m.away_score,
+       m.stadium,
+       m.referee,
+       m.is_big_match
+FROM matches m
+JOIN leagues l ON l.id = m.league_id
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE m.id = $1
+`
+
+type GetMatchContextRow struct {
+	ID           string    `json:"id"`
+	LeagueID     string    `json:"league_id"`
+	LeagueName   string    `json:"league_name"`
+	HomeTeamID   string    `json:"home_team_id"`
+	HomeTeamName string    `json:"home_team_name"`
+	HomeForm     string    `json:"home_form"`
+	AwayTeamID   string    `json:"away_team_id"`
+	AwayTeamName string    `json:"away_team_name"`
+	AwayForm     string    `json:"away_form"`
+	KickoffAt    time.Time `json:"kickoff_at"`
+	Status       string    `json:"status"`
+	Minute       string    `json:"minute"`
+	HomeScore    int32     `json:"home_score"`
+	AwayScore    int32     `json:"away_score"`
+	Stadium      string    `json:"stadium"`
+	Referee      string    `json:"referee"`
+	IsBigMatch   bool      `json:"is_big_match"`
+}
+
+func (q *Queries) GetMatchContext(ctx context.Context, id string) (GetMatchContextRow, error) {
+	row := q.db.QueryRow(ctx, getMatchContext, id)
+	var i GetMatchContextRow
+	err := row.Scan(
+		&i.ID,
+		&i.LeagueID,
+		&i.LeagueName,
+		&i.HomeTeamID,
+		&i.HomeTeamName,
+		&i.HomeForm,
+		&i.AwayTeamID,
+		&i.AwayTeamName,
+		&i.AwayForm,
+		&i.KickoffAt,
+		&i.Status,
+		&i.Minute,
+		&i.HomeScore,
+		&i.AwayScore,
+		&i.Stadium,
+		&i.Referee,
+		&i.IsBigMatch,
+	)
+	return i, err
+}
+
+const getTeamRow = `-- name: GetTeamRow :one
+SELECT id, league_id, name, short_name, form_last5
+FROM teams
+WHERE id = $1
+`
+
+type GetTeamRowRow struct {
+	ID        string `json:"id"`
+	LeagueID  string `json:"league_id"`
+	Name      string `json:"name"`
+	ShortName string `json:"short_name"`
+	FormLast5 string `json:"form_last5"`
+}
+
+func (q *Queries) GetTeamRow(ctx context.Context, id string) (GetTeamRowRow, error) {
+	row := q.db.QueryRow(ctx, getTeamRow, id)
+	var i GetTeamRowRow
+	err := row.Scan(
+		&i.ID,
+		&i.LeagueID,
+		&i.Name,
+		&i.ShortName,
+		&i.FormLast5,
+	)
+	return i, err
+}
+
+const getTeamStanding = `-- name: GetTeamStanding :one
+SELECT s.team_id,
+       s.league_id,
+       s.rank,
+       s.played,
+       s.won,
+       s.drawn,
+       s.lost,
+       s.gf,
+       s.ga,
+       s.points
+FROM standings s
+WHERE s.team_id = $1
+ORDER BY s.season DESC
+LIMIT 1
+`
+
+type GetTeamStandingRow struct {
+	TeamID   string `json:"team_id"`
+	LeagueID string `json:"league_id"`
+	Rank     int32  `json:"rank"`
+	Played   int32  `json:"played"`
+	Won      int32  `json:"won"`
+	Drawn    int32  `json:"drawn"`
+	Lost     int32  `json:"lost"`
+	Gf       int32  `json:"gf"`
+	Ga       int32  `json:"ga"`
+	Points   int32  `json:"points"`
+}
+
+func (q *Queries) GetTeamStanding(ctx context.Context, teamID string) (GetTeamStandingRow, error) {
+	row := q.db.QueryRow(ctx, getTeamStanding, teamID)
+	var i GetTeamStandingRow
+	err := row.Scan(
+		&i.TeamID,
+		&i.LeagueID,
+		&i.Rank,
+		&i.Played,
+		&i.Won,
+		&i.Drawn,
+		&i.Lost,
+		&i.Gf,
+		&i.Ga,
+		&i.Points,
+	)
+	return i, err
+}
 
 const healthcheck = `-- name: Healthcheck :one
 SELECT 1
@@ -18,4 +186,442 @@ func (q *Queries) Healthcheck(ctx context.Context) (int32, error) {
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const listFavoriteTeams = `-- name: ListFavoriteTeams :many
+SELECT t.id AS team_id, t.name AS team_name, t.league_id
+FROM user_favorite_teams f
+JOIN teams t ON t.id = f.team_id
+WHERE f.user_id = $1
+ORDER BY t.id ASC
+`
+
+type ListFavoriteTeamsRow struct {
+	TeamID   string `json:"team_id"`
+	TeamName string `json:"team_name"`
+	LeagueID string `json:"league_id"`
+}
+
+func (q *Queries) ListFavoriteTeams(ctx context.Context, userID uuid.UUID) ([]ListFavoriteTeamsRow, error) {
+	rows, err := q.db.Query(ctx, listFavoriteTeams, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFavoriteTeamsRow{}
+	for rows.Next() {
+		var i ListFavoriteTeamsRow
+		if err := rows.Scan(&i.TeamID, &i.TeamName, &i.LeagueID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMatchEvents = `-- name: ListMatchEvents :many
+SELECT minute, event_type, side, player_name, detail
+FROM match_events
+WHERE match_id = $1
+ORDER BY created_at ASC, minute ASC
+`
+
+type ListMatchEventsRow struct {
+	Minute     string `json:"minute"`
+	EventType  string `json:"event_type"`
+	Side       string `json:"side"`
+	PlayerName string `json:"player_name"`
+	Detail     string `json:"detail"`
+}
+
+func (q *Queries) ListMatchEvents(ctx context.Context, matchID string) ([]ListMatchEventsRow, error) {
+	rows, err := q.db.Query(ctx, listMatchEvents, matchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMatchEventsRow{}
+	for rows.Next() {
+		var i ListMatchEventsRow
+		if err := rows.Scan(
+			&i.Minute,
+			&i.EventType,
+			&i.Side,
+			&i.PlayerName,
+			&i.Detail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMatchesBetween = `-- name: ListMatchesBetween :many
+SELECT m.id,
+       m.league_id,
+       m.kickoff_at,
+       m.status,
+       m.minute,
+       m.home_score,
+       m.away_score,
+       m.home_team_id,
+       h.name AS home_team_name,
+       m.away_team_id,
+       a.name AS away_team_name
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE m.kickoff_at >= $1
+  AND m.kickoff_at < $2
+ORDER BY m.is_big_match DESC, m.kickoff_at ASC
+LIMIT $3
+`
+
+type ListMatchesBetweenParams struct {
+	KickoffAt   time.Time `json:"kickoff_at"`
+	KickoffAt_2 time.Time `json:"kickoff_at_2"`
+	Limit       int32     `json:"limit"`
+}
+
+type ListMatchesBetweenRow struct {
+	ID           string    `json:"id"`
+	LeagueID     string    `json:"league_id"`
+	KickoffAt    time.Time `json:"kickoff_at"`
+	Status       string    `json:"status"`
+	Minute       string    `json:"minute"`
+	HomeScore    int32     `json:"home_score"`
+	AwayScore    int32     `json:"away_score"`
+	HomeTeamID   string    `json:"home_team_id"`
+	HomeTeamName string    `json:"home_team_name"`
+	AwayTeamID   string    `json:"away_team_id"`
+	AwayTeamName string    `json:"away_team_name"`
+}
+
+func (q *Queries) ListMatchesBetween(ctx context.Context, arg ListMatchesBetweenParams) ([]ListMatchesBetweenRow, error) {
+	rows, err := q.db.Query(ctx, listMatchesBetween, arg.KickoffAt, arg.KickoffAt_2, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMatchesBetweenRow{}
+	for rows.Next() {
+		var i ListMatchesBetweenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LeagueID,
+			&i.KickoffAt,
+			&i.Status,
+			&i.Minute,
+			&i.HomeScore,
+			&i.AwayScore,
+			&i.HomeTeamID,
+			&i.HomeTeamName,
+			&i.AwayTeamID,
+			&i.AwayTeamName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTeamRecentMatches = `-- name: ListTeamRecentMatches :many
+SELECT m.id,
+       m.league_id,
+       m.kickoff_at,
+       m.status,
+       m.minute,
+       m.home_score,
+       m.away_score,
+       m.home_team_id,
+       h.name AS home_team_name,
+       m.away_team_id,
+       a.name AS away_team_name
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE (m.home_team_id = $1 OR m.away_team_id = $1)
+  AND m.status = 'FINISHED'
+ORDER BY m.kickoff_at DESC
+LIMIT $2
+`
+
+type ListTeamRecentMatchesParams struct {
+	HomeTeamID string `json:"home_team_id"`
+	Limit      int32  `json:"limit"`
+}
+
+type ListTeamRecentMatchesRow struct {
+	ID           string    `json:"id"`
+	LeagueID     string    `json:"league_id"`
+	KickoffAt    time.Time `json:"kickoff_at"`
+	Status       string    `json:"status"`
+	Minute       string    `json:"minute"`
+	HomeScore    int32     `json:"home_score"`
+	AwayScore    int32     `json:"away_score"`
+	HomeTeamID   string    `json:"home_team_id"`
+	HomeTeamName string    `json:"home_team_name"`
+	AwayTeamID   string    `json:"away_team_id"`
+	AwayTeamName string    `json:"away_team_name"`
+}
+
+func (q *Queries) ListTeamRecentMatches(ctx context.Context, arg ListTeamRecentMatchesParams) ([]ListTeamRecentMatchesRow, error) {
+	rows, err := q.db.Query(ctx, listTeamRecentMatches, arg.HomeTeamID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTeamRecentMatchesRow{}
+	for rows.Next() {
+		var i ListTeamRecentMatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LeagueID,
+			&i.KickoffAt,
+			&i.Status,
+			&i.Minute,
+			&i.HomeScore,
+			&i.AwayScore,
+			&i.HomeTeamID,
+			&i.HomeTeamName,
+			&i.AwayTeamID,
+			&i.AwayTeamName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTeamStandings = `-- name: ListTeamStandings :many
+SELECT s.team_id,
+       t.name AS team_name,
+       s.rank,
+       s.played,
+       s.won,
+       s.drawn,
+       s.lost,
+       s.gf,
+       s.ga,
+       s.points
+FROM standings s
+JOIN teams t ON t.id = s.team_id
+WHERE s.league_id = $1
+  AND s.season = (SELECT MAX(season) FROM standings WHERE league_id = $1)
+  AND s.team_id = ANY($2::text[])
+ORDER BY s.rank ASC
+`
+
+type ListTeamStandingsParams struct {
+	LeagueID string   `json:"league_id"`
+	Column2  []string `json:"column_2"`
+}
+
+type ListTeamStandingsRow struct {
+	TeamID   string `json:"team_id"`
+	TeamName string `json:"team_name"`
+	Rank     int32  `json:"rank"`
+	Played   int32  `json:"played"`
+	Won      int32  `json:"won"`
+	Drawn    int32  `json:"drawn"`
+	Lost     int32  `json:"lost"`
+	Gf       int32  `json:"gf"`
+	Ga       int32  `json:"ga"`
+	Points   int32  `json:"points"`
+}
+
+func (q *Queries) ListTeamStandings(ctx context.Context, arg ListTeamStandingsParams) ([]ListTeamStandingsRow, error) {
+	rows, err := q.db.Query(ctx, listTeamStandings, arg.LeagueID, arg.Column2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTeamStandingsRow{}
+	for rows.Next() {
+		var i ListTeamStandingsRow
+		if err := rows.Scan(
+			&i.TeamID,
+			&i.TeamName,
+			&i.Rank,
+			&i.Played,
+			&i.Won,
+			&i.Drawn,
+			&i.Lost,
+			&i.Gf,
+			&i.Ga,
+			&i.Points,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTeamTopPlayers = `-- name: ListTeamTopPlayers :many
+SELECT name, position, goals, assists
+FROM players
+WHERE team_id = $1
+ORDER BY goals DESC, assists DESC, name ASC
+LIMIT $2
+`
+
+type ListTeamTopPlayersParams struct {
+	TeamID string `json:"team_id"`
+	Limit  int32  `json:"limit"`
+}
+
+type ListTeamTopPlayersRow struct {
+	Name     string `json:"name"`
+	Position string `json:"position"`
+	Goals    int32  `json:"goals"`
+	Assists  int32  `json:"assists"`
+}
+
+func (q *Queries) ListTeamTopPlayers(ctx context.Context, arg ListTeamTopPlayersParams) ([]ListTeamTopPlayersRow, error) {
+	rows, err := q.db.Query(ctx, listTeamTopPlayers, arg.TeamID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTeamTopPlayersRow{}
+	for rows.Next() {
+		var i ListTeamTopPlayersRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Position,
+			&i.Goals,
+			&i.Assists,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTeamUpcomingMatches = `-- name: ListTeamUpcomingMatches :many
+SELECT m.id,
+       m.league_id,
+       m.kickoff_at,
+       m.status,
+       m.minute,
+       m.home_score,
+       m.away_score,
+       m.home_team_id,
+       h.name AS home_team_name,
+       m.away_team_id,
+       a.name AS away_team_name
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE (m.home_team_id = $1 OR m.away_team_id = $1)
+  AND m.kickoff_at >= $2
+  AND m.status = 'UPCOMING'
+ORDER BY m.kickoff_at ASC
+LIMIT $3
+`
+
+type ListTeamUpcomingMatchesParams struct {
+	HomeTeamID string    `json:"home_team_id"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+	Limit      int32     `json:"limit"`
+}
+
+type ListTeamUpcomingMatchesRow struct {
+	ID           string    `json:"id"`
+	LeagueID     string    `json:"league_id"`
+	KickoffAt    time.Time `json:"kickoff_at"`
+	Status       string    `json:"status"`
+	Minute       string    `json:"minute"`
+	HomeScore    int32     `json:"home_score"`
+	AwayScore    int32     `json:"away_score"`
+	HomeTeamID   string    `json:"home_team_id"`
+	HomeTeamName string    `json:"home_team_name"`
+	AwayTeamID   string    `json:"away_team_id"`
+	AwayTeamName string    `json:"away_team_name"`
+}
+
+func (q *Queries) ListTeamUpcomingMatches(ctx context.Context, arg ListTeamUpcomingMatchesParams) ([]ListTeamUpcomingMatchesRow, error) {
+	rows, err := q.db.Query(ctx, listTeamUpcomingMatches, arg.HomeTeamID, arg.KickoffAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTeamUpcomingMatchesRow{}
+	for rows.Next() {
+		var i ListTeamUpcomingMatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LeagueID,
+			&i.KickoffAt,
+			&i.Status,
+			&i.Minute,
+			&i.HomeScore,
+			&i.AwayScore,
+			&i.HomeTeamID,
+			&i.HomeTeamName,
+			&i.AwayTeamID,
+			&i.AwayTeamName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertAISummary = `-- name: UpsertAISummary :exec
+INSERT INTO ai_summaries (cache_key, summary_type, entity_id, payload_json, model, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (cache_key) DO UPDATE
+SET payload_json = EXCLUDED.payload_json,
+    model = EXCLUDED.model,
+    expires_at = EXCLUDED.expires_at,
+    created_at = NOW()
+`
+
+type UpsertAISummaryParams struct {
+	CacheKey    string             `json:"cache_key"`
+	SummaryType string             `json:"summary_type"`
+	EntityID    string             `json:"entity_id"`
+	PayloadJson []byte             `json:"payload_json"`
+	Model       string             `json:"model"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) UpsertAISummary(ctx context.Context, arg UpsertAISummaryParams) error {
+	_, err := q.db.Exec(ctx, upsertAISummary,
+		arg.CacheKey,
+		arg.SummaryType,
+		arg.EntityID,
+		arg.PayloadJson,
+		arg.Model,
+		arg.ExpiresAt,
+	)
+	return err
 }

@@ -1,0 +1,169 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
+
+	"github.com/pitchpulse/api/internal/platform/config"
+)
+
+// ErrUnavailable means the LLM endpoint is not configured.
+var ErrUnavailable = errors.New("ai_unavailable")
+
+// Client is a thin wrapper over the OpenAI-compatible chat completions API.
+type Client struct {
+	api   openai.Client
+	model string
+}
+
+// NewClient builds a client for the configured OpenAI-compatible endpoint.
+// It returns nil when LLMBaseURL is empty so callers can answer 503 without
+// crashing at startup.
+func NewClient(cfg config.Config) *Client {
+	if cfg.LLMBaseURL == "" || cfg.LLMModel == "" {
+		return nil
+	}
+	return &Client{
+		api: openai.NewClient(
+			option.WithBaseURL(cfg.LLMBaseURL),
+			option.WithAPIKey(cfg.LLMAPIKey),
+			option.WithRequestTimeout(cfg.LLMTimeout),
+		),
+		model: cfg.LLMModel,
+	}
+}
+
+// Complete runs a single non-streaming completion and returns the message text.
+func (c *Client) Complete(ctx context.Context, system, user string) (string, error) {
+	if c == nil {
+		return "", ErrUnavailable
+	}
+	res, err := c.api.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+		Model: c.model,
+		Messages: []openai.ChatCompletionMessageParamUnion{
+			openai.SystemMessage(system),
+			openai.UserMessage(user),
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(res.Choices) == 0 {
+		return "", errors.New("llm returned no choices")
+	}
+	return res.Choices[0].Message.Content, nil
+}
+
+// Stream runs a streaming completion and calls onToken for every text delta.
+func (c *Client) Stream(ctx context.Context, system, user string, onToken func(string) error) error {
+	if c == nil {
+		return ErrUnavailable
+	}
+	stream := c.api.Chat.Completions.NewStreaming(ctx, openai.ChatCompletionNewParams{
+		Model: c.model,
+		Messages: []openai.ChatCompletionMessageParamUnion{
+			openai.SystemMessage(system),
+			openai.UserMessage(user),
+		},
+	})
+	defer stream.Close()
+	for stream.Next() {
+		chunk := stream.Current()
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		if token := chunk.Choices[0].Delta.Content; token != "" {
+			if err := onToken(token); err != nil {
+				return err
+			}
+		}
+	}
+	return stream.Err()
+}
+
+// extractContent turns an LLM reply into plain content. It strips markdown code
+// fences, extracts the first balanced JSON object, and falls back to the raw
+// text when no usable object is present.
+func extractContent(raw string) string {
+	text := stripFences(strings.TrimSpace(raw))
+	if strings.HasPrefix(text, "\"") {
+		var quoted string
+		if json.Unmarshal([]byte(text), &quoted) == nil && strings.TrimSpace(quoted) != "" {
+			return strings.TrimSpace(quoted)
+		}
+	}
+	if obj, ok := firstJSONObject(text); ok {
+		var fields map[string]any
+		if json.Unmarshal([]byte(obj), &fields) == nil {
+			for _, key := range []string{"content", "summary", "text", "message"} {
+				if v, ok := fields[key].(string); ok && strings.TrimSpace(v) != "" {
+					return strings.TrimSpace(v)
+				}
+			}
+			for k, v := range fields {
+				if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+					switch strings.ToLower(k) {
+					case "content", "summary", "text", "message", "answer":
+						return strings.TrimSpace(s)
+					}
+				}
+			}
+		}
+	}
+	return text
+}
+
+func stripFences(text string) string {
+	if !strings.HasPrefix(text, "```") {
+		return text
+	}
+	text = strings.TrimPrefix(text, "```")
+	if nl := strings.IndexByte(text, '\n'); nl >= 0 {
+		text = text[nl+1:]
+	}
+	text = strings.TrimSuffix(strings.TrimSpace(text), "```")
+	return strings.TrimSpace(text)
+}
+
+// firstJSONObject returns the first balanced {...} substring, ignoring braces
+// inside JSON strings.
+func firstJSONObject(text string) (string, bool) {
+	start := strings.IndexByte(text, '{')
+	if start < 0 {
+		return "", false
+	}
+	depth := 0
+	inString := false
+	escaped := false
+	for i := start; i < len(text); i++ {
+		ch := text[i]
+		if inString {
+			switch {
+			case escaped:
+				escaped = false
+			case ch == '\\':
+				escaped = true
+			case ch == '"':
+				inString = false
+			}
+			continue
+		}
+		switch ch {
+		case '"':
+			inString = true
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return text[start : i+1], true
+			}
+		}
+	}
+	return "", false
+}

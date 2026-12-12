@@ -19,7 +19,8 @@ then `sudo systemctl reload caddy`.
 
 ## Caveats
 
-- Some VPS IP ranges get HTTP 403 from `site.api.espn.com` (verified on jkt).
+- Some VPS IP ranges get HTTP 403 from `site.api.espn.com` (verified on one
+  datacenter VPS).
   Live ingestion then stays empty; route egress via a residential host or keep
   the ingestion worker there.
 - Images are built from this repo (`docker compose build api web` before `up`,
@@ -37,4 +38,4 @@ docker compose up -d
 ```
 
 Then set `ESPN_PROXY_URL=http://<host-tailnet-ip>:3128` in `deploy/.env` on the
-VPS and recreate the API. Verified: jkt → z6 proxy → ESPN returns 200.
+VPS and recreate the API. Verified: blocked VPS → proxy host → ESPN returns 200.

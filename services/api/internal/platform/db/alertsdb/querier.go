@@ -6,10 +6,21 @@ package alertsdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
+	CreateWAAlertRule(ctx context.Context, arg CreateWAAlertRuleParams) (WaAlertRule, error)
+	DeleteWAAlertRule(ctx context.Context, arg DeleteWAAlertRuleParams) (int64, error)
+	GetWAAlertRule(ctx context.Context, arg GetWAAlertRuleParams) (WaAlertRule, error)
 	Healthcheck(ctx context.Context) (int32, error)
+	ListEnabledWAAlertRules(ctx context.Context) ([]WaAlertRule, error)
+	ListUpcomingKickoffs(ctx context.Context, arg ListUpcomingKickoffsParams) ([]ListUpcomingKickoffsRow, error)
+	ListWAAlertRules(ctx context.Context, userID uuid.UUID) ([]WaAlertRule, error)
+	UpdateWAAlertRule(ctx context.Context, arg UpdateWAAlertRuleParams) (WaAlertRule, error)
+	UserFavoriteTeamExists(ctx context.Context, arg UserFavoriteTeamExistsParams) (bool, error)
+	UserPinnedMatchExists(ctx context.Context, arg UserPinnedMatchExistsParams) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)

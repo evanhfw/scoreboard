@@ -6,14 +6,22 @@ package authdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
+	AddFavoriteTeams(ctx context.Context, arg AddFavoriteTeamsParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
+	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
 	DeleteExpiredSessions(ctx context.Context) error
 	DeleteSession(ctx context.Context, id string) error
 	// Session and user queries used by internal/auth.
 	GetSessionUser(ctx context.Context, id string) (GetSessionUserRow, error)
+	GetUserByEmail(ctx context.Context, lower string) (GetUserByEmailRow, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
+	GetUserByOAuth(ctx context.Context, arg GetUserByOAuthParams) (GetUserByOAuthRow, error)
+	LinkOAuthAccount(ctx context.Context, arg LinkOAuthAccountParams) error
 }
 
 var _ Querier = (*Queries)(nil)

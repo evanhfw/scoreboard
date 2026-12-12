@@ -7,15 +7,148 @@ package usersdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
-const healthcheck = `-- name: Healthcheck :one
-SELECT 1
+const addFavoriteTeams = `-- name: AddFavoriteTeams :exec
+INSERT INTO user_favorite_teams (user_id, team_id)
+SELECT $1, t.id
+FROM teams t
+WHERE t.id = ANY($2::text[])
+ON CONFLICT DO NOTHING
 `
 
-func (q *Queries) Healthcheck(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, healthcheck)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type AddFavoriteTeamsParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	TeamIds []string  `json:"team_ids"`
+}
+
+func (q *Queries) AddFavoriteTeams(ctx context.Context, arg AddFavoriteTeamsParams) error {
+	_, err := q.db.Exec(ctx, addFavoriteTeams, arg.UserID, arg.TeamIds)
+	return err
+}
+
+const deleteFavoriteTeams = `-- name: DeleteFavoriteTeams :exec
+DELETE FROM user_favorite_teams WHERE user_id = $1
+`
+
+func (q *Queries) DeleteFavoriteTeams(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteFavoriteTeams, userID)
+	return err
+}
+
+const listFavoriteTeamIDs = `-- name: ListFavoriteTeamIDs :many
+
+SELECT team_id FROM user_favorite_teams WHERE user_id = $1 ORDER BY created_at
+`
+
+// User personalization queries used by internal/users.
+func (q *Queries) ListFavoriteTeamIDs(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listFavoriteTeamIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var team_id string
+		if err := rows.Scan(&team_id); err != nil {
+			return nil, err
+		}
+		items = append(items, team_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPinnedMatchIDs = `-- name: ListPinnedMatchIDs :many
+SELECT match_id FROM user_pinned_matches WHERE user_id = $1 ORDER BY pinned_at DESC
+`
+
+func (q *Queries) ListPinnedMatchIDs(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPinnedMatchIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var match_id string
+		if err := rows.Scan(&match_id); err != nil {
+			return nil, err
+		}
+		items = append(items, match_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pinMatch = `-- name: PinMatch :exec
+INSERT INTO user_pinned_matches (user_id, match_id)
+SELECT $1, m.id
+FROM matches m
+WHERE m.id = $2
+ON CONFLICT DO NOTHING
+`
+
+type PinMatchParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	MatchID string    `json:"match_id"`
+}
+
+func (q *Queries) PinMatch(ctx context.Context, arg PinMatchParams) error {
+	_, err := q.db.Exec(ctx, pinMatch, arg.UserID, arg.MatchID)
+	return err
+}
+
+const unpinMatch = `-- name: UnpinMatch :exec
+DELETE FROM user_pinned_matches WHERE user_id = $1 AND match_id = $2
+`
+
+type UnpinMatchParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	MatchID string    `json:"match_id"`
+}
+
+func (q *Queries) UnpinMatch(ctx context.Context, arg UnpinMatchParams) error {
+	_, err := q.db.Exec(ctx, unpinMatch, arg.UserID, arg.MatchID)
+	return err
+}
+
+const updateSpoilerFreeDefault = `-- name: UpdateSpoilerFreeDefault :one
+UPDATE users
+SET spoiler_free_default = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, role, spoiler_free_default
+`
+
+type UpdateSpoilerFreeDefaultParams struct {
+	ID                 uuid.UUID `json:"id"`
+	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
+}
+
+type UpdateSpoilerFreeDefaultRow struct {
+	ID                 uuid.UUID `json:"id"`
+	Email              string    `json:"email"`
+	Name               string    `json:"name"`
+	Role               string    `json:"role"`
+	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
+}
+
+func (q *Queries) UpdateSpoilerFreeDefault(ctx context.Context, arg UpdateSpoilerFreeDefaultParams) (UpdateSpoilerFreeDefaultRow, error) {
+	row := q.db.QueryRow(ctx, updateSpoilerFreeDefault, arg.ID, arg.SpoilerFreeDefault)
+	var i UpdateSpoilerFreeDefaultRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.SpoilerFreeDefault,
+	)
+	return i, err
 }

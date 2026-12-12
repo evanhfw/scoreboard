@@ -12,6 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const addFavoriteTeams = `-- name: AddFavoriteTeams :exec
+INSERT INTO user_favorite_teams (user_id, team_id)
+SELECT $1, unnest($2::text[])
+ON CONFLICT DO NOTHING
+`
+
+type AddFavoriteTeamsParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	TeamIds []string  `json:"team_ids"`
+}
+
+func (q *Queries) AddFavoriteTeams(ctx context.Context, arg AddFavoriteTeamsParams) error {
+	_, err := q.db.Exec(ctx, addFavoriteTeams, arg.UserID, arg.TeamIds)
+	return err
+}
+
 const createSession = `-- name: CreateSession :exec
 INSERT INTO sessions (id, user_id, expires_at)
 VALUES ($1, $2, $3)
@@ -26,6 +42,40 @@ type CreateSessionParams struct {
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
 	_, err := q.db.Exec(ctx, createSession, arg.ID, arg.UserID, arg.ExpiresAt)
 	return err
+}
+
+const createUser = `-- name: CreateUser :one
+INSERT INTO users (email, password_hash, name)
+VALUES ($1, $2, $3)
+ON CONFLICT (email) DO NOTHING
+RETURNING id, email, name, role, spoiler_free_default
+`
+
+type CreateUserParams struct {
+	Email        string `json:"email"`
+	PasswordHash string `json:"password_hash"`
+	Name         string `json:"name"`
+}
+
+type CreateUserRow struct {
+	ID                 uuid.UUID `json:"id"`
+	Email              string    `json:"email"`
+	Name               string    `json:"name"`
+	Role               string    `json:"role"`
+	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
+}
+
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
+	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash, arg.Name)
+	var i CreateUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.SpoilerFreeDefault,
+	)
+	return i, err
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
@@ -74,4 +124,110 @@ func (q *Queries) GetSessionUser(ctx context.Context, id string) (GetSessionUser
 		&i.SpoilerFreeDefault,
 	)
 	return i, err
+}
+
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, email, password_hash, name, role, spoiler_free_default
+FROM users
+WHERE lower(email) = lower($1)
+`
+
+type GetUserByEmailRow struct {
+	ID                 uuid.UUID `json:"id"`
+	Email              string    `json:"email"`
+	PasswordHash       string    `json:"password_hash"`
+	Name               string    `json:"name"`
+	Role               string    `json:"role"`
+	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
+}
+
+func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (GetUserByEmailRow, error) {
+	row := q.db.QueryRow(ctx, getUserByEmail, lower)
+	var i GetUserByEmailRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Name,
+		&i.Role,
+		&i.SpoilerFreeDefault,
+	)
+	return i, err
+}
+
+const getUserByID = `-- name: GetUserByID :one
+SELECT id, email, name, role, spoiler_free_default
+FROM users
+WHERE id = $1
+`
+
+type GetUserByIDRow struct {
+	ID                 uuid.UUID `json:"id"`
+	Email              string    `json:"email"`
+	Name               string    `json:"name"`
+	Role               string    `json:"role"`
+	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
+}
+
+func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error) {
+	row := q.db.QueryRow(ctx, getUserByID, id)
+	var i GetUserByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.SpoilerFreeDefault,
+	)
+	return i, err
+}
+
+const getUserByOAuth = `-- name: GetUserByOAuth :one
+SELECT u.id, u.email, u.name, u.role, u.spoiler_free_default
+FROM user_oauth_accounts a
+JOIN users u ON u.id = a.user_id
+WHERE a.provider = $1 AND a.provider_user_id = $2
+`
+
+type GetUserByOAuthParams struct {
+	Provider       string `json:"provider"`
+	ProviderUserID string `json:"provider_user_id"`
+}
+
+type GetUserByOAuthRow struct {
+	ID                 uuid.UUID `json:"id"`
+	Email              string    `json:"email"`
+	Name               string    `json:"name"`
+	Role               string    `json:"role"`
+	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
+}
+
+func (q *Queries) GetUserByOAuth(ctx context.Context, arg GetUserByOAuthParams) (GetUserByOAuthRow, error) {
+	row := q.db.QueryRow(ctx, getUserByOAuth, arg.Provider, arg.ProviderUserID)
+	var i GetUserByOAuthRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.SpoilerFreeDefault,
+	)
+	return i, err
+}
+
+const linkOAuthAccount = `-- name: LinkOAuthAccount :exec
+INSERT INTO user_oauth_accounts (provider, provider_user_id, user_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (provider, provider_user_id) DO NOTHING
+`
+
+type LinkOAuthAccountParams struct {
+	Provider       string    `json:"provider"`
+	ProviderUserID string    `json:"provider_user_id"`
+	UserID         uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) LinkOAuthAccount(ctx context.Context, arg LinkOAuthAccountParams) error {
+	_, err := q.db.Exec(ctx, linkOAuthAccount, arg.Provider, arg.ProviderUserID, arg.UserID)
+	return err
 }

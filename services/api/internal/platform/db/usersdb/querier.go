@@ -6,10 +6,19 @@ package usersdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
-	Healthcheck(ctx context.Context) (int32, error)
+	AddFavoriteTeams(ctx context.Context, arg AddFavoriteTeamsParams) error
+	DeleteFavoriteTeams(ctx context.Context, userID uuid.UUID) error
+	// User personalization queries used by internal/users.
+	ListFavoriteTeamIDs(ctx context.Context, userID uuid.UUID) ([]string, error)
+	ListPinnedMatchIDs(ctx context.Context, userID uuid.UUID) ([]string, error)
+	PinMatch(ctx context.Context, arg PinMatchParams) error
+	UnpinMatch(ctx context.Context, arg UnpinMatchParams) error
+	UpdateSpoilerFreeDefault(ctx context.Context, arg UpdateSpoilerFreeDefaultParams) (UpdateSpoilerFreeDefaultRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

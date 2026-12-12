@@ -7,7 +7,102 @@ package alertsdb
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const createWAAlertRule = `-- name: CreateWAAlertRule :one
+INSERT INTO wa_alert_rules (
+    user_id, phone_e164, target_type, target_id, condition_type, quiet_start, quiet_end, is_enabled
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, user_id, phone_e164, target_type, target_id, condition_type, quiet_start, quiet_end, is_enabled, created_at
+`
+
+type CreateWAAlertRuleParams struct {
+	UserID        uuid.UUID   `json:"user_id"`
+	PhoneE164     string      `json:"phone_e164"`
+	TargetType    string      `json:"target_type"`
+	TargetID      string      `json:"target_id"`
+	ConditionType string      `json:"condition_type"`
+	QuietStart    pgtype.Time `json:"quiet_start"`
+	QuietEnd      pgtype.Time `json:"quiet_end"`
+	IsEnabled     bool        `json:"is_enabled"`
+}
+
+func (q *Queries) CreateWAAlertRule(ctx context.Context, arg CreateWAAlertRuleParams) (WaAlertRule, error) {
+	row := q.db.QueryRow(ctx, createWAAlertRule,
+		arg.UserID,
+		arg.PhoneE164,
+		arg.TargetType,
+		arg.TargetID,
+		arg.ConditionType,
+		arg.QuietStart,
+		arg.QuietEnd,
+		arg.IsEnabled,
+	)
+	var i WaAlertRule
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PhoneE164,
+		&i.TargetType,
+		&i.TargetID,
+		&i.ConditionType,
+		&i.QuietStart,
+		&i.QuietEnd,
+		&i.IsEnabled,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const deleteWAAlertRule = `-- name: DeleteWAAlertRule :execrows
+DELETE FROM wa_alert_rules
+WHERE id = $1 AND user_id = $2
+`
+
+type DeleteWAAlertRuleParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteWAAlertRule(ctx context.Context, arg DeleteWAAlertRuleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWAAlertRule, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getWAAlertRule = `-- name: GetWAAlertRule :one
+SELECT id, user_id, phone_e164, target_type, target_id, condition_type, quiet_start, quiet_end, is_enabled, created_at FROM wa_alert_rules
+WHERE id = $1 AND user_id = $2
+`
+
+type GetWAAlertRuleParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) GetWAAlertRule(ctx context.Context, arg GetWAAlertRuleParams) (WaAlertRule, error) {
+	row := q.db.QueryRow(ctx, getWAAlertRule, arg.ID, arg.UserID)
+	var i WaAlertRule
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PhoneE164,
+		&i.TargetType,
+		&i.TargetID,
+		&i.ConditionType,
+		&i.QuietStart,
+		&i.QuietEnd,
+		&i.IsEnabled,
+		&i.CreatedAt,
+	)
+	return i, err
+}
 
 const healthcheck = `-- name: Healthcheck :one
 SELECT 1
@@ -18,4 +113,222 @@ func (q *Queries) Healthcheck(ctx context.Context) (int32, error) {
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const listEnabledWAAlertRules = `-- name: ListEnabledWAAlertRules :many
+SELECT r.id, r.user_id, r.phone_e164, r.target_type, r.target_id, r.condition_type, r.quiet_start, r.quiet_end, r.is_enabled, r.created_at
+FROM wa_alert_rules r
+JOIN users u ON u.id = r.user_id
+WHERE r.is_enabled AND u.role = 'VIP'
+ORDER BY r.created_at
+`
+
+func (q *Queries) ListEnabledWAAlertRules(ctx context.Context) ([]WaAlertRule, error) {
+	rows, err := q.db.Query(ctx, listEnabledWAAlertRules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WaAlertRule{}
+	for rows.Next() {
+		var i WaAlertRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.PhoneE164,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ConditionType,
+			&i.QuietStart,
+			&i.QuietEnd,
+			&i.IsEnabled,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUpcomingKickoffs = `-- name: ListUpcomingKickoffs :many
+SELECT m.id, m.home_team_id, m.away_team_id, m.kickoff_at, m.is_big_match,
+       h.name AS home_team, a.name AS away_team
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE m.status = 'UPCOMING' AND m.kickoff_at > $1 AND m.kickoff_at <= $2
+ORDER BY m.kickoff_at
+`
+
+type ListUpcomingKickoffsParams struct {
+	KickoffAt   time.Time `json:"kickoff_at"`
+	KickoffAt_2 time.Time `json:"kickoff_at_2"`
+}
+
+type ListUpcomingKickoffsRow struct {
+	ID         string    `json:"id"`
+	HomeTeamID string    `json:"home_team_id"`
+	AwayTeamID string    `json:"away_team_id"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+	IsBigMatch bool      `json:"is_big_match"`
+	HomeTeam   string    `json:"home_team"`
+	AwayTeam   string    `json:"away_team"`
+}
+
+func (q *Queries) ListUpcomingKickoffs(ctx context.Context, arg ListUpcomingKickoffsParams) ([]ListUpcomingKickoffsRow, error) {
+	rows, err := q.db.Query(ctx, listUpcomingKickoffs, arg.KickoffAt, arg.KickoffAt_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUpcomingKickoffsRow{}
+	for rows.Next() {
+		var i ListUpcomingKickoffsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HomeTeamID,
+			&i.AwayTeamID,
+			&i.KickoffAt,
+			&i.IsBigMatch,
+			&i.HomeTeam,
+			&i.AwayTeam,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWAAlertRules = `-- name: ListWAAlertRules :many
+SELECT id, user_id, phone_e164, target_type, target_id, condition_type, quiet_start, quiet_end, is_enabled, created_at FROM wa_alert_rules
+WHERE user_id = $1
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListWAAlertRules(ctx context.Context, userID uuid.UUID) ([]WaAlertRule, error) {
+	rows, err := q.db.Query(ctx, listWAAlertRules, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WaAlertRule{}
+	for rows.Next() {
+		var i WaAlertRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.PhoneE164,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ConditionType,
+			&i.QuietStart,
+			&i.QuietEnd,
+			&i.IsEnabled,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateWAAlertRule = `-- name: UpdateWAAlertRule :one
+UPDATE wa_alert_rules
+SET phone_e164     = $3,
+    target_type    = $4,
+    target_id      = $5,
+    condition_type = $6,
+    quiet_start    = $7,
+    quiet_end      = $8,
+    is_enabled     = $9
+WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, phone_e164, target_type, target_id, condition_type, quiet_start, quiet_end, is_enabled, created_at
+`
+
+type UpdateWAAlertRuleParams struct {
+	ID            uuid.UUID   `json:"id"`
+	UserID        uuid.UUID   `json:"user_id"`
+	PhoneE164     string      `json:"phone_e164"`
+	TargetType    string      `json:"target_type"`
+	TargetID      string      `json:"target_id"`
+	ConditionType string      `json:"condition_type"`
+	QuietStart    pgtype.Time `json:"quiet_start"`
+	QuietEnd      pgtype.Time `json:"quiet_end"`
+	IsEnabled     bool        `json:"is_enabled"`
+}
+
+func (q *Queries) UpdateWAAlertRule(ctx context.Context, arg UpdateWAAlertRuleParams) (WaAlertRule, error) {
+	row := q.db.QueryRow(ctx, updateWAAlertRule,
+		arg.ID,
+		arg.UserID,
+		arg.PhoneE164,
+		arg.TargetType,
+		arg.TargetID,
+		arg.ConditionType,
+		arg.QuietStart,
+		arg.QuietEnd,
+		arg.IsEnabled,
+	)
+	var i WaAlertRule
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PhoneE164,
+		&i.TargetType,
+		&i.TargetID,
+		&i.ConditionType,
+		&i.QuietStart,
+		&i.QuietEnd,
+		&i.IsEnabled,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const userFavoriteTeamExists = `-- name: UserFavoriteTeamExists :one
+SELECT EXISTS(
+    SELECT 1 FROM user_favorite_teams WHERE user_id = $1 AND team_id = $2
+) AS found
+`
+
+type UserFavoriteTeamExistsParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	TeamID string    `json:"team_id"`
+}
+
+func (q *Queries) UserFavoriteTeamExists(ctx context.Context, arg UserFavoriteTeamExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userFavoriteTeamExists, arg.UserID, arg.TeamID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const userPinnedMatchExists = `-- name: UserPinnedMatchExists :one
+SELECT EXISTS(
+    SELECT 1 FROM user_pinned_matches WHERE user_id = $1 AND match_id = $2
+) AS found
+`
+
+type UserPinnedMatchExistsParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	MatchID string    `json:"match_id"`
+}
+
+func (q *Queries) UserPinnedMatchExists(ctx context.Context, arg UserPinnedMatchExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userPinnedMatchExists, arg.UserID, arg.MatchID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }

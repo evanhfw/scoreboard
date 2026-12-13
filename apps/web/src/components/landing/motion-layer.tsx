@@ -3,9 +3,8 @@
 import { useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import Lenis from "lenis";
 
-/** Owns Lenis inertia, GSAP ScrollTrigger chapter sync and scroll-progress.
+/** Owns GSAP reveals, chapter sync and scroll-progress.
  *  Loaded with ssr:false from story-experience so it never runs on the server. */
 export default function MotionLayer({ onChapterChange, reduced }: { onChapterChange: (index: number) => void; reduced: boolean }) {
   useEffect(() => {
@@ -21,23 +20,6 @@ export default function MotionLayer({ onChapterChange, reduced }: { onChapterCha
     window.addEventListener("scroll", updateProgress, { passive: true });
     updateProgress();
 
-    let lenis: Lenis | null = null;
-    const tick = (time: number) => lenis?.raf(time * 1000);
-
-    if (!reduced) {
-      lenis = new Lenis({
-        duration: 1.15,
-        easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-      });
-      lenis.on("scroll", () => {
-        updateProgress();
-        ScrollTrigger.update();
-      });
-      gsap.ticker.add(tick);
-      gsap.ticker.lagSmoothing(0);
-    }
-
     const onAnchorClick = (event: MouseEvent) => {
       const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
       if (!link) return;
@@ -46,23 +28,39 @@ export default function MotionLayer({ onChapterChange, reduced }: { onChapterCha
       const target = document.querySelector<HTMLElement>(id);
       if (!target) return;
       event.preventDefault();
-      if (lenis) lenis.scrollTo(target, { offset: -72 });
-      else target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     };
     document.addEventListener("click", onAnchorClick);
 
-    const context = gsap.context(() => {
-      document.querySelectorAll<HTMLElement>("[data-story-chapter]").forEach((element) => {
-        const index = Number(element.dataset.storyChapter);
-        ScrollTrigger.create({
-          trigger: element,
-          start: "top 58%",
-          end: "bottom 42%",
-          onEnter: () => onChapterChange(index),
-          onEnterBack: () => onChapterChange(index),
-        });
-      });
+    const pitch = document.querySelector<HTMLElement>("[data-story-pitch]");
+    const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-story-chapter]"));
+    const wide = window.matchMedia("(min-width: 64rem)");
+    let current = -1;
 
+    // On narrow screens the sticky pitch covers the top of the reading area.
+    // Use the remaining space to decide which card controls the scene.
+    const syncChapter = () => {
+      if (!pitch || !cards.length) return;
+      const top = wide.matches ? 0 : parseFloat(getComputedStyle(pitch).top) + pitch.offsetHeight;
+      const line = top + Math.max(24, (window.innerHeight - top) * 0.5);
+      let next = 0;
+      for (let i = 1; i < cards.length; i++) {
+        if (cards[i].getBoundingClientRect().top > line) break;
+        next = i;
+      }
+      if (next !== current) {
+        current = next;
+        onChapterChange(next);
+      }
+    };
+    const observer = new ResizeObserver(syncChapter);
+    if (pitch) observer.observe(pitch);
+    cards.forEach((card) => observer.observe(card));
+    window.addEventListener("scroll", syncChapter, { passive: true });
+    window.addEventListener("resize", syncChapter);
+    syncChapter();
+
+    const context = gsap.context(() => {
       if (reduced) return;
       gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((element, index) => {
         gsap.from(element, {
@@ -84,14 +82,12 @@ export default function MotionLayer({ onChapterChange, reduced }: { onChapterCha
     ScrollTrigger.refresh();
 
     return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", syncChapter);
+      window.removeEventListener("resize", syncChapter);
       context.revert();
       document.removeEventListener("click", onAnchorClick);
       window.removeEventListener("scroll", updateProgress);
-      if (lenis) {
-        gsap.ticker.remove(tick);
-        gsap.ticker.lagSmoothing(500, 33);
-        lenis.destroy();
-      }
     };
   }, [onChapterChange, reduced]);
 

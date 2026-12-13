@@ -331,9 +331,17 @@ export default function PitchScene({ chapter, reduced }: { chapter: StoryChapter
 
     canvas.style.opacity = "1";
     setReady(true);
-    animate();
+    const visibility = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting) {
+        last = performance.now();
+        animate();
+      }
+    });
+    visibility.observe(container);
 
     return () => {
+      visibility.disconnect();
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       container.removeEventListener("pointerdown", onPointerDown);
@@ -363,7 +371,7 @@ export default function PitchScene({ chapter, reduced }: { chapter: StoryChapter
       </div>
       {failed ? (
         <p className="absolute right-3 bottom-3 rounded-lg border border-line/70 bg-background/70 px-2.5 py-1 text-[10px] text-muted-foreground">
-          Mode statis • WebGL tidak tersedia
+          Static view · WebGL unavailable
         </p>
       ) : null}
     </div>

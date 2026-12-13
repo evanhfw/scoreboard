@@ -61,7 +61,7 @@ export function MatchTeamLogo({
 
 export function FormBadges({ form, className }: { form?: string; className?: string }) {
   const letters = formLetters(form);
-  if (letters.length === 0) return <span className="text-[10px] text-muted-foreground">Belum ada form</span>;
+  if (letters.length === 0) return <span className="text-[10px] text-muted-foreground">No recent form</span>;
   return (
     <span className={cn("inline-flex gap-1", className)}>
       {letters.map((l, i) => (
@@ -84,7 +84,7 @@ export function FormBadges({ form, className }: { form?: string; className?: str
 export function QueryError({
   error,
   onRetry,
-  label = "Gagal memuat data",
+  label = "Could not load data",
 }: {
   error: unknown;
   onRetry?: () => void;
@@ -95,26 +95,26 @@ export function QueryError({
     <div className="rounded-2xl border border-border bg-card p-6 text-center">
       <AlertTriangle className="mx-auto mb-2 size-6 text-amber-400" />
       <div className="text-sm font-semibold">
-        {unauthorized ? "Sesi kamu sudah berakhir" : label}
+        {unauthorized ? "Your session has expired" : label}
       </div>
       <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
         {unauthorized
-          ? "Masuk kembali untuk melanjutkan. Data publik tetap bisa dilihat."
+          ? "Sign in again to continue. Public data is still available."
           : error instanceof Error
             ? error.message
-            : "API tidak dapat dihubungi. Coba lagi sebentar lagi."}
+            : "The service is unavailable. Try again shortly."}
       </p>
       <div className="mt-4 flex justify-center gap-2">
         {unauthorized && (
           <Button asChild size="sm">
             <Link href="/signin">
-              <LogIn /> Masuk
+              <LogIn /> Sign in
             </Link>
           </Button>
         )}
         {onRetry && (
           <Button variant="outline" size="sm" onClick={onRetry}>
-            <RefreshCw /> Coba Lagi
+            <RefreshCw /> Try again
           </Button>
         )}
       </div>

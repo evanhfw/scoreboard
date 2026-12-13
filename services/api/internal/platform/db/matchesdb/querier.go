@@ -20,6 +20,7 @@ type Querier interface {
 	ListMatches(ctx context.Context, arg ListMatchesParams) ([]ListMatchesRow, error)
 	ListStandings(ctx context.Context, arg ListStandingsParams) ([]ListStandingsRow, error)
 	NextFixturesByTeam(ctx context.Context, arg NextFixturesByTeamParams) ([]NextFixturesByTeamRow, error)
+	PreviousMeetings(ctx context.Context, arg PreviousMeetingsParams) ([]PreviousMeetingsRow, error)
 	SearchMatches(ctx context.Context, arg SearchMatchesParams) ([]SearchMatchesRow, error)
 	SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([]SearchPlayersRow, error)
 	SearchTeams(ctx context.Context, arg SearchTeamsParams) ([]SearchTeamsRow, error)

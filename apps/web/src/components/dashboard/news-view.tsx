@@ -6,86 +6,80 @@ import { Newspaper, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyBox } from "./bits";
 
-const CATEGORIES = ["Semua", "Match Report", "Preview", "Injury Update", "Transfer Rumor"];
+const CATEGORIES = ["All", "Match Report", "Preview", "Injury Update", "Transfer Rumor"];
 
 const ITEMS = [
   {
     id: "n1",
     category: "Match Report",
     tag: "AI Digest",
-    source: "PitchPulse Editorial",
-    time: "12 menit lalu",
-    title: "Tren papan atas Liga Super memanas jelang rangkaian laga tengah pekan",
-    summary:
-      "Persija dan Bali United sama-sama membawa rekor tak terkalahkan dalam lima laga. Lini belakang Persija hanya kebobolan 11 gol musim ini, sementara Bali United menjadi tim paling produktif dengan 32 gol.",
-    href: "/leagues/idn.1",
-    cta: "Lihat klasemen Liga Super",
+    source: "Rondo Editorial",
+    time: "12 min ago",
+    title: "How Arsenal found space against Liverpool",
+    summary: "Short passes drew Liverpool inside, giving Saka room to cut in from the right and restore Arsenal’s lead.",
+    href: "/leagues/eng.1",
+    cta: "View Premier League table",
   },
   {
     id: "n2",
     category: "Preview",
     tag: "Match Preview",
-    source: "PitchPulse Analytics",
-    time: "38 menit lalu",
-    title: "Big Match dini hari: tempo tinggi dan duel lini tengah jadi kunci",
-    summary:
-      "Dua tim dengan pressing intensity tertinggi di liga akan bertemu. Data lima laga terakhir menunjukkan keduanya sama-sama kuat dalam transisi cepat setelah kehilangan bola.",
+    source: "Rondo Analytics",
+    time: "38 min ago",
+    title: "A midfield battle at Stamford Bridge",
+    summary: "Chelsea and Spurs both press high. Watch how quickly each side moves the ball after winning it back.",
     href: "/matches",
-    cta: "Buka jadwal matchday",
+    cta: "View fixtures",
   },
   {
     id: "n3",
     category: "Injury Update",
-    tag: "Skuad",
-    source: "PitchPulse Newsroom",
-    time: "1 jam lalu",
-    title: "Dua pemain kunci kembali berlatih penuh sebelum kick-off",
-    summary:
-      "Sesi latihan terakhir menunjukkan pemulihan penuh untuk duo sayap. Pelatih menyebut mereka masuk dalam pertimbangan starting XI tanpa risiko tambahan.",
+    tag: "Squad",
+    source: "Rondo Newsroom",
+    time: "1 hr ago",
+    title: "Two wingers return to full training",
+    summary: "Both wide players completed the final session and could be available for selection.",
     href: "/matches",
-    cta: "Cek laga terdekat",
+    cta: "Upcoming matches",
   },
   {
     id: "n4",
     category: "Transfer Rumor",
     tag: "Rumor",
-    source: "PitchPulse Newsroom",
-    time: "2 jam lalu",
-    title: "Klub papan atas memantau gelandang muda dengan kontrak berakhir 2027",
-    summary:
-      "Pemantauan dilakukan lewat data progresi bola dan duel udara. Belum ada pembicaraan resmi, tetapi kebutuhan regenerasi lini tengah menjadi prioritas musim depan.",
+    source: "Rondo Newsroom",
+    time: "2 hr ago",
+    title: "Scouts track a young midfielder",
+    summary: "Scouts are assessing how the midfielder progresses the ball and competes in the air.",
     href: "/leagues/eng.1",
-    cta: "Lihat leaderboard Premier League",
+    cta: "View league leaders",
   },
   {
     id: "n5",
     category: "Match Report",
     tag: "AI Digest",
-    source: "PitchPulse Editorial",
-    time: "3 jam lalu",
-    title: "Bagaimana clean sheet tercipta: analisis garis pertahanan tinggi",
-    summary:
-      "Tim dengan garis pertahanan paling agresif mencatat angka offside tertinggi di liga, tetapi juga kebobolan paling sedikit dari situasi terbuka. Koordinasi bek sayap jadi faktor utama.",
+    source: "Rondo Editorial",
+    time: "3 hr ago",
+    title: "How a high line protected a clean sheet",
+    summary: "The full-backs moved in step with the centre-backs to catch runners offside.",
     href: "/matches",
-    cta: "Lihat match center",
+    cta: "Match centre",
   },
   {
     id: "n6",
     category: "Preview",
     tag: "FDR",
-    source: "PitchPulse Analytics",
-    time: "4 jam lalu",
-    title: "Jadwal sulit menanti: tiga dari lima laga berikutnya melawan tim top empat",
-    summary:
-      "Kalender padat dan rotasi skuad akan menentukan peringkat akhir. Tim dengan kedalaman skuad lebih baik berada di posisi lebih aman berdasarkan model fixture difficulty.",
+    source: "Rondo Analytics",
+    time: "4 hr ago",
+    title: "Three top-four opponents in five matches",
+    summary: "A busy run of fixtures could force the manager to rotate the starting eleven.",
     href: "/leagues/eng.1",
-    cta: "Buka halaman liga",
+    cta: "View league",
   },
 ];
 
 export function NewsView() {
-  const [category, setCategory] = useState("Semua");
-  const items = category === "Semua" ? ITEMS : ITEMS.filter((i) => i.category === category);
+  const [category, setCategory] = useState("All");
+  const items = category === "All" ? ITEMS : ITEMS.filter((i) => i.category === category);
 
   return (
     <div className="space-y-4">
@@ -94,8 +88,8 @@ export function NewsView() {
           <Newspaper className="size-5 text-live" /> Curated News & AI Digest
         </h1>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Agregasi editorial yang di-tag ke klub dan liga. Sumber berita eksternal menyusul di
-          integrasi berikutnya.
+          Sample stories and analysis from the
+          Rondo newsroom.
         </p>
       </div>
 
@@ -123,17 +117,17 @@ export function NewsView() {
           <span className="text-xs font-semibold text-violet-200">AI Daily Digest</span>
         </div>
         <p className="text-xs leading-relaxed text-foreground/90">
-          Matchday hari ini menampilkan laga papan atas dengan implikasi langsung pada perebutan
-          posisi pertama. Pantau pertandingan berjalan lewat Live Wall; semua skor dan momentum
-          tersinkron otomatis lewat SSE.
+          Arsenal face Liverpool in our matchday simulation.
+          Follow the action alongside Chelsea vs Spurs
+          in Live Wall.
         </p>
       </div>
 
       {items.length === 0 ? (
         <EmptyBox
           icon={<Newspaper className="size-7" />}
-          title="Belum ada artikel di kategori ini"
-          description="Kategori lain tetap tersedia. Integrasi RSS akan mengisi feed ini secara otomatis."
+          title="No articles in this category"
+          description="Try a different category."
         />
       ) : (
         <div className="space-y-3">

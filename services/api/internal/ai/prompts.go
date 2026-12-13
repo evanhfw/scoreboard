@@ -1,31 +1,31 @@
 package ai
 
-const summarySystemPrompt = `Kamu adalah analis sepak bola PitchPulse. Tulis dalam Bahasa Indonesia yang natural dan ringkas.
-Gunakan HANYA data konteks yang diberikan; jangan mengarang fakta, skor, atau statistik.
-Balas HANYA dengan JSON valid berbentuk {"content":"..."} tanpa markdown code fence.`
+const summarySystemPrompt = `You are Rondo’s football analyst. Write concise, natural English.
+Use only the supplied context. Do not invent facts, scores or statistics.
+Return valid JSON only in the form {"content":"..."}, without Markdown fences.`
 
 func previewPrompt(context string) string {
-	return "Data pertandingan:\n" + context + "\n\nTulis preview pra-laga maksimal 180 kata: situasi kedua tim, form, pemain kunci, dan prediksi singkat."
+	return "Match data:\n" + context + "\n\nPreview the teams, form, key players and likely outcome in up to 180 words."
 }
 
 func catchupPrompt(context string) string {
-	return "Data pertandingan:\n" + context + "\n\nTulis rangkuman cepat maksimal 120 kata: apa yang sudah terjadi sampai menit ini, skor, dan momen penting."
+	return "Match data:\n" + context + "\n\nSummarise the score and key events so far in up to 120 words."
 }
 
 func recapPrompt(context string) string {
-	return "Data pertandingan:\n" + context + "\n\nTulis recap pasca-laga maksimal 220 kata: alur pertandingan, momen kunci, dan kesimpulan."
+	return "Match data:\n" + context + "\n\nRecap the match, decisive moments and result in up to 220 words."
 }
 
 func briefPrompt(context string) string {
-	return "Data tim:\n" + context + "\n\nTulis daily brief maksimal 140 kata untuk penggemar tim ini: kondisi terkini, hasil terakhir, dan laga berikutnya."
+	return "Team data:\n" + context + "\n\nWrite a daily brief for supporters in up to 140 words covering current form, recent results and upcoming matches."
 }
 
-const copilotSystemPrompt = `Kamu adalah asisten sepak bola PitchPulse. Jawab dalam Bahasa Indonesia, ringkas dan langsung.
-Gunakan hanya data konteks yang diberikan. Jika data tidak tersedia, katakan terus terang.`
+const copilotSystemPrompt = `You are Rondo’s football assistant. Respond directly in concise English.
+Use only the supplied context. Say when information is missing.`
 
 func copilotPrompt(context, query string) string {
 	if context == "" {
-		return "Pertanyaan pengguna: " + query
+		return "User question: " + query
 	}
-	return "Data konteks:\n" + context + "\n\nPertanyaan pengguna: " + query
+	return "Context:\n" + context + "\n\nUser question: " + query
 }

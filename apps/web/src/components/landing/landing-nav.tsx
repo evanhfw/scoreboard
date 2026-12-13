@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Activity, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const links = [
-  { href: "#story", label: "Cerita laga" },
-  { href: "#preview", label: "Coba demo" },
-  { href: "#features", label: "Fitur" },
-  { href: "#analytics", label: "Statistik" },
-  { href: "#opensource", label: "Open source" },
+  { href: "#story", label: "Match demo" },
+  { href: "#features", label: "Features" },
+  { href: "#preview", label: "Ask AI" },
+  { href: "#faq", label: "FAQ" },
 ];
 
 export function LandingNav() {
@@ -18,18 +17,13 @@ export function LandingNav() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="group flex items-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-xl border border-live/35 bg-live/15 text-live transition group-hover:scale-105">
-            <Activity className="size-5" />
-          </span>
-          <span>
-            <span className="block text-base leading-none font-extrabold tracking-tight">PitchPulse</span>
-            <span className="mt-0.5 block text-[10px] text-muted-foreground">Teman nonton bola</span>
-          </span>
+          <img src="/icons/rondo.svg" alt="" width="34" height="34" />
+          <span className="text-xl font-extrabold tracking-[-.055em]">Rondo</span>
         </Link>
 
-        <nav className="hidden items-center gap-7 text-xs font-medium text-muted-foreground md:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">
           {links.map((link) => (
             <a key={link.href} href={link.href} className="transition hover:text-foreground">
               {link.label}
@@ -38,17 +32,17 @@ export function LandingNav() {
         </nav>
 
         <div className="hidden items-center gap-2.5 md:flex">
-          <Button asChild variant="ghost" className="h-9 px-3.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
-            <Link href="/signin">Masuk</Link>
+          <Button asChild variant="ghost" className="h-9 px-3.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+            <Link href="/signin">Sign in</Link>
           </Button>
-          <Button asChild className="h-9 px-4 text-xs font-bold shadow-lg shadow-live/20">
-            <Link href="/signup">Daftar gratis</Link>
+          <Button asChild className="h-9 px-4 text-sm font-bold rounded-xl bg-live text-primary-foreground hover:bg-emerald-300">
+            <Link href="/signup">Sign up free</Link>
           </Button>
         </div>
 
         <button
           type="button"
-          aria-label={open ? "Tutup menu" : "Buka menu"}
+          aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
           className="rounded-xl border border-line bg-surface p-2 text-muted-foreground md:hidden"
@@ -73,10 +67,10 @@ export function LandingNav() {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
             <Button asChild variant="outline" className="h-10">
-              <Link href="/signin">Masuk</Link>
+              <Link href="/signin">Sign in</Link>
             </Button>
             <Button asChild className="h-10 font-bold">
-              <Link href="/signup">Daftar gratis</Link>
+              <Link href="/signup">Sign up free</Link>
             </Button>
           </div>
         </div>

@@ -10,6 +10,7 @@ export interface User {
 }
 
 export interface LeagueRef {
+  logo_url?: string;
   id: string;
   name: string;
   broadcast_label?: string;
@@ -24,6 +25,9 @@ export interface TeamRef {
 }
 
 export interface Match {
+  player_of_match?: string;
+  home_red_cards?: number;
+  away_red_cards?: number;
   id: string;
   league_id: string;
   home_team_id: string;
@@ -57,6 +61,14 @@ export interface MatchEvent {
 }
 
 export interface MatchDetail {
+  meetings?: {
+    id: string;
+    kickoff_at: string;
+    home_name: string;
+    away_name: string;
+    home_score: number;
+    away_score: number;
+  }[];
   match: Match;
   events: MatchEvent[];
 }

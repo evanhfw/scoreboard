@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams, usePathname } from "next/navigation";
 import {
   ArrowRight,
   CalendarDays,
@@ -31,12 +31,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSearch } from "./queries";
 
 type Message = { role: "user" | "ai"; text: string };
@@ -49,6 +44,9 @@ function resultIcon(type: SearchResult["type"]) {
 
 export function CommandBar() {
   const router = useRouter();
+  const params = useParams();
+  const pathname = usePathname();
+  const matchId = pathname.startsWith("/matches/") ? params.id : undefined;
   const open = useUI((s) => s.commandOpen);
   const mode = useUI((s) => s.commandMode);
   const seed = useUI((s) => s.commandSeed);
@@ -94,18 +92,14 @@ export function CommandBar() {
       if (!q || abortRef.current) return;
       setUnauthorized(false);
       setMode("ai");
-      setMessages((prev) => [
-        ...prev,
-        { role: "user", text: q },
-        { role: "ai", text: "" },
-      ]);
+      setMessages((prev) => [...prev, { role: "user", text: q }, { role: "ai", text: "" }]);
       setStreaming(true);
       const controller = new AbortController();
       abortRef.current = controller;
       try {
         await postSSE(
           "/api/v1/ai/copilot/stream",
-          { query: q },
+          { query: q, match_id: matchId },
           (event, data) => {
             if (event === "token") {
               if (typeof data === "string") appendToken(data);
@@ -117,7 +111,7 @@ export function CommandBar() {
               const message =
                 data && typeof data === "object" && "message" in data
                   ? String(data.message)
-                  : "AI gagal menjawab.";
+                  : "No response from AI.";
               appendToken(`\n\n${message}`);
             }
           },
@@ -128,11 +122,9 @@ export function CommandBar() {
         if (err instanceof ApiError && err.status === 401) {
           setUnauthorized(true);
         } else if (err instanceof ApiError && err.status === 429) {
-          appendToken("Batas permintaan AI tercapai. Coba lagi beberapa saat.");
+          appendToken("AI request limit reached. Try again later.");
         } else {
-          appendToken(
-            err instanceof Error ? `Terjadi kesalahan: ${err.message}` : "AI tidak dapat dihubungi.",
-          );
+          appendToken(err instanceof Error ? `Error: ${err.message}` : "AI is unavailable.");
         }
       } finally {
         if (abortRef.current === controller) {
@@ -141,7 +133,7 @@ export function CommandBar() {
         }
       }
     },
-    [setMode],
+    [setMode, matchId],
   );
 
   useEffect(() => {
@@ -193,9 +185,9 @@ export function CommandBar() {
         showCloseButton={false}
         className="top-4 flex max-h-[84vh] translate-y-0 flex-col gap-0 overflow-hidden rounded-2xl border-ai/35 bg-card p-0 sm:top-16 sm:max-w-xl"
       >
-        <DialogTitle className="sr-only">Pencarian & AI Copilot</DialogTitle>
+        <DialogTitle className="sr-only">Search & AI Copilot</DialogTitle>
         <DialogDescription className="sr-only">
-          Cari tim, pemain, atau laga, atau tanyakan langsung ke AI Copilot.
+          Search for a team, player or match, or ask AI Copilot.
         </DialogDescription>
 
         <Command shouldFilter={false} className="rounded-none! bg-transparent p-0">
@@ -212,8 +204,8 @@ export function CommandBar() {
               onValueChange={setQuery}
               placeholder={
                 mode === "search"
-                  ? "Cari tim, pemain, laga — atau ketik pertanyaan untuk AI..."
-                  : "Tanya apa saja soal sepak bola..."
+                  ? "Search teams, players and matches or ask AI…"
+                  : "Ask a football question…"
               }
               className="h-8 w-full text-xs sm:text-sm"
             />
@@ -246,7 +238,7 @@ export function CommandBar() {
                 type="button"
                 onClick={closeCommand}
                 className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-elevated hover:text-foreground"
-                aria-label="Tutup Command Bar"
+                aria-label="Close search"
               >
                 <X className="size-4" />
               </button>
@@ -265,37 +257,37 @@ export function CommandBar() {
                       </span>
                     </CommandItem>
                     <CommandItem onSelect={() => pick("/matches")} value="go-matches">
-                      <CalendarDays className="size-3.5 text-live" /> Buka jadwal hari ini
+                      <CalendarDays className="size-3.5 text-live" /> Today’s fixtures
                       <ArrowRight className="ml-auto size-3.5 text-muted-foreground" />
                     </CommandItem>
                     <CommandItem onSelect={() => pick("/live-wall")} value="go-live-wall">
-                      <LayoutGrid className="size-3.5 text-live" /> Buka Live Wall
+                      <LayoutGrid className="size-3.5 text-live" /> Open Live Wall
                       <ArrowRight className="ml-auto size-3.5 text-muted-foreground" />
                     </CommandItem>
                     <CommandItem
                       onSelect={() => {
                         setMode("ai");
-                        setQuery("Jadwal Big Match malam ini WIB?");
+                        setQuery("Which big matches are on tonight?");
                       }}
                       value="ask-ai-big-match"
                     >
-                      <Sparkles className="size-3.5 text-ai" /> Tanya AI: Big Match malam ini
+                      <Sparkles className="size-3.5 text-ai" /> Ask AI · Big matches tonight
                       <span className="ml-auto text-[10px] text-violet-300">AI</span>
                     </CommandItem>
                   </CommandGroup>
                   <CommandSeparator />
                   <div className="px-2 py-3 text-[11px] text-muted-foreground">
-                    Tip: tekan <kbd className="rounded border border-border px-1">⌘K</kbd> kapan saja,
-                    dan <kbd className="rounded border border-border px-1">S</kbd> untuk Spoiler-Free.
+                    Press <kbd className="rounded border border-border px-1">⌘K</kbd> to search and{" "}
+                    <kbd className="rounded border border-border px-1">S</kbd> for spoiler-free mode.
                   </div>
                 </>
               ) : search.isPending ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" /> Mencari...
+                  <Loader2 className="size-4 animate-spin" /> Searching…
                 </div>
               ) : search.isError ? (
                 <CommandEmpty className="py-8 text-xs text-muted-foreground">
-                  Pencarian tidak tersedia. Coba lagi.
+                  Search unavailable. Try again.
                 </CommandEmpty>
               ) : (
                 <>
@@ -323,7 +315,7 @@ export function CommandBar() {
                   )}
                   {!search.data?.length && (
                     <CommandEmpty className="py-8 text-xs text-muted-foreground">
-                      Tidak ada hasil untuk “{debounced}”.
+                      No results for “{debounced}”.
                     </CommandEmpty>
                   )}
                   <CommandSeparator />
@@ -333,7 +325,7 @@ export function CommandBar() {
                     className="mt-1 border border-ai/30 bg-ai/10 text-violet-200 data-selected:bg-ai/20"
                   >
                     <Sparkles className="size-3.5 text-ai" />
-                    <span className="truncate">Tanya AI Copilot: “{debounced}”</span>
+                    <span className="truncate">Ask AI Copilot: “{debounced}”</span>
                     <span className="ml-auto text-[10px] text-violet-300">Enter ↵</span>
                   </CommandItem>
                 </>
@@ -343,7 +335,7 @@ export function CommandBar() {
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="flex items-center justify-between border-b border-border/70 bg-background/40 px-4 py-2 text-[11px] text-muted-foreground">
                 <span className="flex items-center gap-1.5">
-                  <Sparkles className="size-3.5 text-ai" /> AI Copilot (sesi sementara, tidak disimpan di DB)
+                  <Sparkles className="size-3.5 text-ai" /> AI Copilot (temporary session)
                 </span>
                 <button
                   type="button"
@@ -354,20 +346,16 @@ export function CommandBar() {
                 </button>
               </div>
 
-              <div
-                ref={scrollerRef}
-                className="min-h-[220px] flex-1 space-y-3.5 overflow-y-auto p-4"
-              >
+              <div ref={scrollerRef} className="min-h-[220px] flex-1 space-y-3.5 overflow-y-auto p-4">
                 {messages.length === 0 && (
                   <div className="space-y-3 py-6 text-center">
                     <Sparkles className="mx-auto size-7 text-ai" />
-                    <div className="text-sm font-semibold">Tanya apa saja soal matchday</div>
+                    <div className="text-sm font-semibold">Ask about matchday</div>
                     <p className="mx-auto max-w-xs text-[11px] leading-relaxed text-muted-foreground">
-                      Contoh: jadwal big match, performa tim, atau bandingkan dua pemain. Jawaban
-                      berbasis data Postgres, bukan tebakan.
+                      Ask about fixtures, team form or player comparisons. Answers use available match data.
                     </p>
                     <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-                      {["Big Match malam ini", "Klasemen Liga Super", "Performa Arsenal"].map((p) => (
+                      {["Big matches tonight", "Premier League standings", "Arsenal form"].map((p) => (
                         <button
                           key={p}
                           type="button"
@@ -392,7 +380,7 @@ export function CommandBar() {
                       <div className="max-w-[92%] whitespace-pre-wrap rounded-2xl rounded-tl-sm border border-border bg-elevated px-3.5 py-2.5 text-xs leading-relaxed text-foreground/90">
                         {m.text || (
                           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                            <Loader2 className="size-3 animate-spin" /> Menyusun jawaban...
+                            <Loader2 className="size-3 animate-spin" /> Writing answer…
                           </span>
                         )}
                         {streaming && i === messages.length - 1 && m.text && (
@@ -404,9 +392,9 @@ export function CommandBar() {
                 )}
                 {unauthorized && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                    Masuk dulu untuk memakai AI Copilot.{" "}
+                    Sign in to use AI Copilot.{" "}
                     <a href="/signin" className="inline-flex items-center gap-1 font-semibold underline">
-                      <LogIn className="size-3" /> Masuk
+                      <LogIn className="size-3" /> Sign in
                     </a>
                   </div>
                 )}
@@ -414,7 +402,7 @@ export function CommandBar() {
 
               <div className="flex items-center justify-between gap-2 border-t border-border bg-background/60 px-4 py-2.5">
                 <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {["Big Match malam ini", "Persija vs Bali", "Klasemen"].map((p) => (
+                  {["Big matches tonight", "Arsenal vs Liverpool", "Standings"].map((p) => (
                     <button
                       key={p}
                       type="button"
@@ -440,7 +428,7 @@ export function CommandBar() {
                     onClick={() => void submit(query)}
                     className="flex shrink-0 items-center gap-1 rounded-xl bg-ai px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ai/85 disabled:opacity-50"
                   >
-                    <Send className="size-3" /> Kirim
+                    <Send className="size-3" /> Send
                   </button>
                 )}
               </div>

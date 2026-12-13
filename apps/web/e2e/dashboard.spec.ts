@@ -1,0 +1,92 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  const matches = Array.from({ length: 5 }, (_, i) => ({
+    id: "test-" + i,
+    league_id: "eng.1",
+    league: { name: "Premier League" },
+    status: i === 4 ? "FINISHED" : "LIVE",
+    minute: "34'",
+    kickoff_at: new Date().toISOString(),
+    home_score: 1,
+    away_score: 0,
+    home_team_id: "ars",
+    away_team_id: "liv",
+    home_team: { name: "Arsenal" },
+    away_team: { name: "Liverpool" },
+  }));
+  await page.route("**/api/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/matches")
+      return route.fulfill({
+        json: {
+          matches: matches.filter(
+            (m) => !url.searchParams.has("status") || m.status === url.searchParams.get("status"),
+          ),
+        },
+      });
+    const match = matches.find((m) => url.pathname === "/api/v1/matches/" + m.id);
+    if (match) return route.fulfill({ json: { match, events: [], meetings: [] } });
+    return route.fulfill({ status: 401, json: {} });
+  });
+});
+
+test("fixture preferences survive reload and finished scores can be hidden", async ({ page }) => {
+  await page.goto("/matches");
+  const rows = page.locator("section").filter({ has: page.getByLabel("Prioritise eng.1") });
+  await rows.getByRole("button", { name: "Pin match" }).first().click();
+  const compact = page.getByRole("button", { name: "Compact fixtures" });
+  await compact.click();
+  await page.reload();
+  await expect(compact).toHaveAttribute("aria-pressed", "true");
+  await expect(rows.getByLabel("Unpin")).toHaveCount(1);
+  await page.keyboard.press("s");
+  await expect(rows.getByLabel("Score hidden")).toHaveCount(1);
+  await page.getByRole("button", { name: "Pinned 1" }).click();
+  await expect(rows.getByLabel("Match options")).toHaveCount(1);
+});
+test("mobile fixture opens quick view without leaving matchday", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/matches");
+  await page.locator('main a[href="/matches/test-0"]:visible').first().click();
+  await expect(page.getByRole("dialog", { name: "Match preview" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/matches$/);
+  await expect(page.getByRole("navigation", { name: "Bottom navigation" })).toBeVisible();
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(375);
+});
+test("wall follows a live goal and restores the selected layout after focus", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventTarget {
+      constructor() {
+        super();
+        window.addEventListener("test-score", () =>
+          this.dispatchEvent(
+            new MessageEvent("state", {
+              data: JSON.stringify({
+                match_id: "test-0",
+                home_score: 2,
+                away_score: 0,
+                minute: "36'",
+                status: "LIVE",
+              }),
+            }),
+          ),
+        );
+      }
+      close() {}
+    } as unknown as typeof EventSource;
+  });
+  await page.goto("/live-wall");
+  const tiles = page.locator("article");
+  await expect(tiles).toHaveCount(4);
+  await page.getByLabel("Show 2 matches").click();
+  await expect(tiles).toHaveCount(2);
+  await page.getByLabel("Focus match").first().click();
+  await expect(tiles).toHaveCount(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("test-score")));
+  await expect(tiles).toContainText("36'");
+  await expect(tiles).toContainText("Goal · Score updated");
+  await page.keyboard.press("Escape");
+  await expect(tiles).toHaveCount(2);
+});

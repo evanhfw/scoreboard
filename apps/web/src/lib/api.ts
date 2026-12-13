@@ -49,8 +49,11 @@ export function isUnauthorized(err: unknown): boolean {
 export function subscribeSSE(
   path: string,
   handlers: Record<string, (data: unknown) => void>,
+  onConnection?: (connected: boolean) => void,
 ): () => void {
   const source = new EventSource(path, { withCredentials: true });
+  source.onopen = () => onConnection?.(true);
+  source.onerror = () => onConnection?.(false);
   for (const [event, handler] of Object.entries(handlers)) {
     source.addEventListener(event, (e) => {
       const data = (e as MessageEvent<string>).data;

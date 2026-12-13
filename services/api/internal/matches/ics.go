@@ -34,7 +34,7 @@ func generateICS(m ICSMatch, now time.Time) string {
 	lines := []string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
-		"PRODID:-//PitchPulse//Match Calendar//EN",
+		"PRODID:-//Rondo//Match Calendar//EN",
 		"CALSCALE:GREGORIAN",
 		"METHOD:PUBLISH",
 		"BEGIN:VTIMEZONE",

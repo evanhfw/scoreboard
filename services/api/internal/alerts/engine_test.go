@@ -215,13 +215,13 @@ func TestGoalTextIncludesMatchPayload(t *testing.T) {
 		PlayerName: "Riko",
 	}
 	text := goalText(ev)
-	for _, want := range []string{"GOL", "Persija", "2-1", "Bali United", "75'", "Riko"} {
+	for _, want := range []string{"GOAL", "Persija", "2-1", "Bali United", "75'", "Riko"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("goal text %q missing %q", text, want)
 		}
 	}
 	ev.EventType = "red"
-	if red := goalText(ev); !strings.Contains(red, "KARTU MERAH") {
+	if red := goalText(ev); !strings.Contains(red, "RED CARD") {
 		t.Fatalf("red text = %q", red)
 	}
 }

@@ -275,11 +275,11 @@ func eventKey(ev eventbus.MatchEventOccurred) string {
 }
 
 func goalText(ev eventbus.MatchEventOccurred) string {
-	label := "GOL"
+	label := "GOAL"
 	if strings.EqualFold(ev.EventType, "red") {
-		label = "KARTU MERAH"
+		label = "RED CARD"
 	}
-	text := fmt.Sprintf("[PitchPulse] %s! %s %d-%d %s", label, ev.HomeTeam, ev.HomeScore, ev.AwayScore, ev.AwayTeam)
+	text := fmt.Sprintf("[Rondo] %s! %s %d-%d %s", label, ev.HomeTeam, ev.HomeScore, ev.AwayScore, ev.AwayTeam)
 	if ev.Minute != "" {
 		text += " (" + ev.Minute + ")"
 	}
@@ -290,11 +290,11 @@ func goalText(ev eventbus.MatchEventOccurred) string {
 }
 
 func drawText(st eventbus.MatchStateUpdated) string {
-	return fmt.Sprintf("[PitchPulse] Skor imbang %s %d-%d %s pada menit %s.",
+	return fmt.Sprintf("[Rondo] Still level · %s %d-%d %s (%s).",
 		st.HomeTeam, st.HomeScore, st.AwayScore, st.AwayTeam, st.Minute)
 }
 
 func kickoffText(m alertsdb.ListUpcomingKickoffsRow) string {
-	return fmt.Sprintf("[PitchPulse] Kickoff %s vs %s dalam 15 menit (%s WIB).",
-		m.HomeTeam, m.AwayTeam, m.KickoffAt.In(WIB).Format("15:04"))
+	return fmt.Sprintf("[Rondo] %s vs %s kicks off in 15 minutes.",
+		m.HomeTeam, m.AwayTeam)
 }

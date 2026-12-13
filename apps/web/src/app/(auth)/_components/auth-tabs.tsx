@@ -8,7 +8,7 @@ export function AuthTabs() {
   const pathname = usePathname();
 
   return (
-    <div className="grid grid-cols-2 rounded-2xl border border-line bg-surface p-1" role="tablist" aria-label="Mode autentikasi">
+    <div className="grid grid-cols-2 rounded-2xl border border-line bg-surface p-1" role="tablist" aria-label="Account access">
       {[
         { href: "/signin", label: "Sign In" },
         { href: "/signup", label: "Sign Up" },

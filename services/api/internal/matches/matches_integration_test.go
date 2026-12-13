@@ -68,3 +68,37 @@ func TestIntegrationGetMatchJoinsTeams(t *testing.T) {
 		t.Fatalf("league join missing: name = %q, broadcast = %q", m.LeagueName, m.BroadcastLabel)
 	}
 }
+
+func TestFixtureDisciplineAndPreviousMeetings(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 19, 45, 0, 0, time.UTC)
+	f := dbtest.NewMatch(t, pool, now)
+	_, err := pool.Exec(ctx, `INSERT INTO matches(id,league_id,home_team_id,away_team_id,kickoff_at,status,home_score,away_score)
+ VALUES ($1,$2,$3,$4,$5,'FINISHED',2,1)`, f.MatchID+"-older", f.LeagueID, f.AwayTeamID, f.HomeTeamID, now.AddDate(0, -2, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(ctx, "DELETE FROM matches WHERE id=$1", f.MatchID+"-older"); err != nil {
+			t.Error(err)
+		}
+	})
+	_, err = pool.Exec(ctx, `INSERT INTO match_events(id,match_id,minute,event_type,side,player_name) VALUES ($1,$2,'65','red','away','Demo')`, f.MatchID+"-red", f.MatchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handler{q: matchesdb.New(pool)}
+	resp := httptest.NewRecorder()
+	h.list(resp, httptest.NewRequest("GET", "/matches?date=2026-12-14&tz=Asia%2FJakarta&league="+f.LeagueID, nil))
+	var result struct {
+		Matches []matchOut `json:"matches"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &result); err != nil || len(result.Matches) != 1 || result.Matches[0].AwayRedCards != 1 {
+		t.Fatalf("day or red card mismatch: %s", resp.Body.String())
+	}
+	rows, err := h.q.PreviousMeetings(ctx, matchesdb.PreviousMeetingsParams{HomeTeamID: f.HomeTeamID, AwayTeamID: f.AwayTeamID, KickoffAt: now})
+	if err != nil || len(rows) != 1 || rows[0].ID != f.MatchID+"-older" {
+		t.Fatalf("previous meetings: %+v, %v", rows, err)
+	}
+}

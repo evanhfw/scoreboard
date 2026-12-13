@@ -88,7 +88,9 @@ SELECT
     m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
     h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
     a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
-    l.name AS league_name, l.broadcast_label
+    l.name AS league_name, l.broadcast_label, l.logo_url AS league_logo_url,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'home' AND e.event_type = 'red') AS home_red_cards,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'away' AND e.event_type = 'red') AS away_red_cards
 FROM matches m
 JOIN teams h ON h.id = m.home_team_id
 JOIN teams a ON a.id = m.away_team_id
@@ -106,7 +108,9 @@ SELECT
     m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
     h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
     a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
-    l.name AS league_name, l.broadcast_label
+    l.name AS league_name, l.broadcast_label, l.logo_url AS league_logo_url,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'home' AND e.event_type = 'red') AS home_red_cards,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'away' AND e.event_type = 'red') AS away_red_cards
 FROM matches m
 JOIN teams h ON h.id = m.home_team_id
 JOIN teams a ON a.id = m.away_team_id
@@ -178,3 +182,14 @@ LIMIT $2;
 INSERT INTO teams (id, league_id, name, short_name, logo_url)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (id) DO NOTHING;
+
+-- name: PreviousMeetings :many
+SELECT m.id, m.kickoff_at, h.name AS home_name, a.name AS away_name, m.home_score, m.away_score
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE m.status = 'FINISHED' AND m.kickoff_at < $3
+  AND ((m.home_team_id = $1 AND m.away_team_id = $2)
+    OR (m.home_team_id = $2 AND m.away_team_id = $1))
+ORDER BY m.kickoff_at DESC
+LIMIT 5;

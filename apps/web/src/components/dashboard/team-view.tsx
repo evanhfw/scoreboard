@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyBox, FormBadges, QueryError, TeamLogo } from "./bits";
 import { FDRChart, ProgressionChart } from "./charts";
 import { useTeam } from "./queries";
-import { fdrClass, formatDateShortWIB } from "./format";
+import { fdrClass, formatDateShort } from "./format";
 
 export function TeamView({ id }: { id: string }) {
   const { data, isPending, isError, error, refetch } = useTeam(id);
@@ -23,7 +23,7 @@ export function TeamView({ id }: { id: string }) {
     );
   }
   if (isError || !data) {
-    return <QueryError error={error} label="Tim tidak ditemukan" onRetry={() => void refetch()} />;
+    return <QueryError error={error} label="Team not found" onRetry={() => void refetch()} />;
   }
 
   const { team, league, fdr, progression } = data;
@@ -35,7 +35,7 @@ export function TeamView({ id }: { id: string }) {
         href="/matches"
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="size-4" /> Kembali
+        <ArrowLeft className="size-4" /> Back
       </Link>
 
       <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-5">
@@ -54,7 +54,7 @@ export function TeamView({ id }: { id: string }) {
                       href={`/leagues/${encodeURIComponent(leagueId)}`}
                       className="font-medium text-foreground hover:text-live"
                     >
-                      Klasemen
+                      Standings
                     </Link>
                   </>
                 ) : null}
@@ -67,7 +67,7 @@ export function TeamView({ id }: { id: string }) {
             </div>
           </div>
           <div className="flex flex-col items-start gap-1 sm:items-end">
-            <span className="text-[11px] text-muted-foreground">Form 5 laga</span>
+            <span className="text-[11px] text-muted-foreground">Last five</span>
             <FormBadges form={team.form_last5} />
           </div>
         </div>
@@ -86,7 +86,7 @@ export function TeamView({ id }: { id: string }) {
           <ProgressionChart data={progression} />
         ) : (
           <div className="py-8 text-center text-xs text-muted-foreground">
-            Progres poin belum tersedia untuk musim ini.
+            No points history for this season yet.
           </div>
         )}
       </section>
@@ -97,16 +97,16 @@ export function TeamView({ id }: { id: string }) {
             <CalendarDays className="size-3.5" /> Fixture Difficulty (Next {fdr.length})
           </h2>
           <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-            <span className="text-live">● Mudah</span>
-            <span className="text-amber-400">● Sedang</span>
-            <span className="text-rose-400">● Berat</span>
+            <span className="text-live">● Easy</span>
+            <span className="text-amber-400">● Medium</span>
+            <span className="text-rose-400">● Hard</span>
           </div>
         </div>
         {fdr.length === 0 ? (
           <EmptyBox
             icon={<CalendarDays className="size-6" />}
-            title="Belum ada fixture"
-            description="Jadwal berikutnya akan muncul setelah liga merilis kalender."
+            title="No upcoming fixtures"
+            description="Fixtures appear once the league releases its schedule."
           />
         ) : (
           <>
@@ -117,11 +117,11 @@ export function TeamView({ id }: { id: string }) {
                   key={f.match_id}
                   href={`/matches/${encodeURIComponent(f.match_id)}`}
                   className={cn("rounded-xl border p-2 text-center transition-opacity hover:opacity-80", fdrClass(f.difficulty))}
-                  title={`Kesulitan ${f.difficulty}/5`}
+                  title={`Difficulty ${f.difficulty}/5`}
                 >
                   <div className="text-[11px] font-bold">{f.opponent.short_name || f.opponent.name}</div>
                   <div className="mt-0.5 text-[9px] tabular-nums opacity-80">
-                    {formatDateShortWIB(f.kickoff_at)}
+                    {formatDateShort(f.kickoff_at)}
                   </div>
                 </Link>
               ))}
@@ -138,7 +138,7 @@ export function TeamView({ id }: { id: string }) {
                     <span className="font-medium">{f.opponent.name}</span>
                   </span>
                   <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
-                    {formatDateShortWIB(f.kickoff_at)}
+                    {formatDateShort(f.kickoff_at)}
                     <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold", fdrClass(f.difficulty))}>
                       FDR {f.difficulty}
                     </span>
@@ -151,7 +151,7 @@ export function TeamView({ id }: { id: string }) {
       </section>
 
       <div className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
-        Data tim disinkronkan otomatis dari lapangan.{" "}
+        Team data updates automatically.{" "}
         <button
           type="button"
           onClick={() => void refetch()}

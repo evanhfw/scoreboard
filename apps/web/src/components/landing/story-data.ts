@@ -18,12 +18,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 0,
     clock: "00'",
-    phase: "Susunan pemain",
+    phase: "Starting line-ups",
     score: "0 - 0",
-    tag: "Formasi 4-3-3 vs 4-2-3-1",
+    tag: "4-3-3 vs 4-2-3-1",
     callout:
-      "Persija memasang tiga penyerang. Bali United mengandalkan satu ujung tombak.",
-    xg: "0,00 — 0,00",
+      "Arsenal start with a front three. Liverpool play with a lone striker.",
+    xg: "0.00 — 0.00",
     possession: "50%",
     camPos: [0.4, 6.2, 7.4],
     camLook: [0, 0, 0.2],
@@ -34,12 +34,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 1,
     clock: "34'",
-    phase: "Babak pertama",
+    phase: "First half",
     score: "1 - 0",
-    tag: "Persija mulai menekan",
+    tag: "Arsenal press forward",
     callout:
-      "Umpan pendek di tengah menarik pemain Bali United keluar. Sisi kanan pun terbuka.",
-    xg: "0,94 — 0,38",
+      "Short passes draw Liverpool inside and open space on the right.",
+    xg: "0.94 — 0.38",
     possession: "54%",
     camPos: [-2.2, 5.5, 6.2],
     camLook: [0.6, 0, 0],
@@ -50,12 +50,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 2,
     clock: "68'",
-    phase: "Tayangan ulang",
+    phase: "Goal replay",
     score: "2 - 1",
-    tag: "Gol Witan Sulaeman (58')",
+    tag: "Bukayo Saka (58′)",
     callout:
-      "Dari kanan, Witan melepas tendangan melengkung ke pojok atas gawang. Persija unggul lagi!",
-    xg: "1,84 — 0,92",
+      "Saka cuts inside and curls the ball into the top corner.",
+    xg: "1.84 — 0.92",
     possession: "57%",
     camPos: [3.1, 3.9, 4.8],
     camLook: [2.4, 0.3, -0.2],
@@ -66,12 +66,12 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 3,
     clock: "90+4'",
-    phase: "Laga usai",
+    phase: "Full-time",
     score: "2 - 1",
-    tag: "Persija menang di kandang",
+    tag: "Arsenal win at home",
     callout:
-      "Bali United gagal membalas. Gol Witan jadi penentu kemenangan Persija di JIS.",
-    xg: "2,12 — 1,05",
+      "Saka’s strike proves decisive at the Emirates.",
+    xg: "2.12 — 1.05",
     possession: "57%",
     camPos: [0, 8.6, 4.2],
     camLook: [0, 0, 0],
@@ -81,4 +81,4 @@ export const storyChapters: StoryChapter[] = [
   },
 ];
 
-export const chapterPills = ["00' Awal", "34' Live", "68' Rekap", "90+4' Usai"];
+export const chapterPills = ["00' Start", "34' Live", "68' Recap", "90+4' FT"];

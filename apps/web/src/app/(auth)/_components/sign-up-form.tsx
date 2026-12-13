@@ -17,9 +17,9 @@ import { PasswordField } from "./password-field";
 type TeamOption = { id: string; name: string };
 
 const favoriteQueries = [
-  "Persija",
-  "Persib",
-  "Bali United",
+  "Barcelona",
+  "Inter Milan",
+  "Bayern Munich",
   "Arsenal",
   "Liverpool",
   "Manchester City",
@@ -73,15 +73,15 @@ export function SignUpForm() {
     event.preventDefault();
     setError(null);
     if (name.trim().length < 2) {
-      setError("Masukkan nama lengkap minimal 2 karakter.");
+      setError("Enter at least two characters for your name.");
       return;
     }
     if (!email.includes("@") || !email.includes(".")) {
-      setError("Format email belum valid.");
+      setError("Enter a valid email address.");
       return;
     }
     if (password.length < 8) {
-      setError("Password minimal 8 karakter.");
+      setError("Use at least 8 characters for your password.");
       return;
     }
 
@@ -91,11 +91,11 @@ export function SignUpForm() {
         method: "POST",
         body: { name: name.trim(), email, password, favorite_team_ids: selected },
       });
-      toast.success("Akun PitchPulse berhasil dibuat!");
+      toast.success("Your account is ready!");
       router.push("/matches");
       router.refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal membuat akun. Coba lagi.");
+      setError(err instanceof ApiError ? err.message : "Could not create your account. Please try again.");
     } finally {
       setPending(false);
     }
@@ -104,22 +104,22 @@ export function SignUpForm() {
   return (
     <div className="space-y-5 rounded-3xl border border-line bg-surface p-6">
       <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-white">Buat Akun PitchPulse</h1>
-        <p className="mt-1 text-xs text-muted-foreground">Gratis selamanya untuk personal &amp; open-source.</p>
+        <h1 className="text-xl font-extrabold tracking-tight text-white">Join Rondo</h1>
+        <p className="mt-1 text-xs text-muted-foreground">Create a free account to follow your teams.</p>
       </div>
 
       <OAuthButtons />
 
       <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
         <div className="h-px flex-1 bg-line" />
-        <span>atau dengan email</span>
+        <span>or use email</span>
         <div className="h-px flex-1 bg-line" />
       </div>
 
       <form onSubmit={submit} className="space-y-3.5" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="signup-name" className="text-xs font-medium text-foreground/80">
-            Nama Lengkap
+            Full name
           </Label>
           <Input
             id="signup-name"
@@ -128,7 +128,7 @@ export function SignUpForm() {
             onChange={(event) => setName(event.target.value)}
             autoComplete="name"
             required
-            placeholder="Contoh: Raka Pratama"
+            placeholder="Alex Smith"
             className="h-10 text-xs"
           />
         </div>
@@ -145,7 +145,7 @@ export function SignUpForm() {
             onChange={(event) => setEmail(event.target.value)}
             autoComplete="email"
             required
-            placeholder="nama@email.com"
+            placeholder="name@example.com"
             className="h-10 text-xs"
           />
         </div>
@@ -155,16 +155,16 @@ export function SignUpForm() {
           value={password}
           onChange={setPassword}
           autoComplete="new-password"
-          hint={password.length > 0 && password.length < 8 ? "Terlalu pendek (minimal 8 karakter)." : undefined}
+          hint={password.length > 0 && password.length < 8 ? "Use at least 8 characters." : undefined}
         />
 
         <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-foreground/80">Pilih Tim Favorit Awal (Opsional)</Label>
+          <Label className="text-xs font-medium text-foreground/80">Favourite teams (optional)</Label>
           {teamsLoading ? (
-            <p className="text-[10px] text-muted-foreground">Memuat tim…</p>
+            <p className="text-[10px] text-muted-foreground">Loading teams…</p>
           ) : teams.length === 0 ? (
             <p className="text-[10px] text-muted-foreground">
-              Tim belum tersedia — kamu bisa mengatur favorit nanti di dashboard.
+              Teams are unavailable. You can choose favourites later.
             </p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
@@ -200,12 +200,12 @@ export function SignUpForm() {
 
         <Button type="submit" disabled={pending} className="h-11 w-full text-xs font-bold shadow-lg shadow-live/20">
           {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {pending ? "Memproses…" : "Buat Akun Gratis"}
+          {pending ? "Please wait…" : "Create free account"}
         </Button>
       </form>
 
       <p className="text-center text-xs text-muted-foreground">
-        Sudah punya akun?{" "}
+        Already have an account?{" "}
         <Link href="/signin" className="font-semibold text-live hover:underline">
           Sign In
         </Link>

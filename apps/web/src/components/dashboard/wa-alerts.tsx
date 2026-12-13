@@ -29,14 +29,14 @@ import { useMe, useWAAlertMutations, useWAAlerts } from "./queries";
 
 const TARGETS: { value: AlertTargetType; label: string }[] = [
   { value: "BIG_MATCH", label: "Big Match" },
-  { value: "FAV_TEAM", label: "Tim Favorit" },
+  { value: "FAV_TEAM", label: "Favourite team" },
   { value: "PINNED_MATCH", label: "Pinned Match" },
 ];
 
 const CONDITIONS: { value: ConditionType; label: string }[] = [
-  { value: "GOAL_OR_RED", label: "Gol / Kartu Merah" },
-  { value: "DRAW_MIN_75", label: "Imbang menit 75'+" },
-  { value: "KICKOFF_15M", label: "Pengingat H-15 Kick-off" },
+  { value: "GOAL_OR_RED", label: "Goal or red card" },
+  { value: "DRAW_MIN_75", label: "Level after 75 minutes" },
+  { value: "KICKOFF_15M", label: "15 minutes before kick-off" },
 ];
 
 function conditionLabel(value: ConditionType): string {
@@ -66,7 +66,7 @@ export function WAAlertsModal() {
   const addRule = () => {
     const normalized = phone.replace(/\s|-/g, "");
     if (!/^\+?[1-9]\d{7,14}$/.test(normalized)) {
-      toast.error("Nomor WhatsApp harus format E.164, contoh 6281234567890.");
+      toast.error("Use international format, e.g. 6281234567890.");
       return;
     }
     create.mutate(
@@ -80,10 +80,10 @@ export function WAAlertsModal() {
       },
       {
         onSuccess: () => {
-          toast.success("Rule WA alert ditambahkan");
+          toast.success("Alert added");
           setPhone("");
         },
-        onError: (err) => toast.error(err instanceof Error ? err.message : "Gagal menambah rule"),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Could not add alert"),
       },
     );
   };
@@ -103,17 +103,17 @@ export function WAAlertsModal() {
         },
       },
       {
-        onSuccess: () => toast.success(enabled ? "Rule diaktifkan" : "Rule dijeda"),
-        onError: (err) => toast.error(err instanceof Error ? err.message : "Gagal memperbarui rule"),
+        onSuccess: () => toast.success(enabled ? "Alert enabled" : "Alert paused"),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Could not update alert"),
       },
     );
   };
 
   const sendTest = (phoneNumber: string) => {
     api("/api/v1/vip/wa-alerts/test", { method: "POST", body: { phone_e164: phoneNumber } })
-      .then(() => toast.success("Pesan uji dikirim ke WhatsApp"))
+      .then(() => toast.success("Test message sent to WhatsApp"))
       .catch((err: unknown) =>
-        toast.error(err instanceof Error ? err.message : "Gagal mengirim pesan uji"),
+        toast.error(err instanceof Error ? err.message : "Could not send test message"),
       );
   };
 
@@ -138,7 +138,7 @@ export function WAAlertsModal() {
             </DialogTitle>
             <DialogDescription className="flex items-center gap-1.5 text-[11px] text-live/90">
               <span className="size-1.5 rounded-full bg-live" />
-              Gateway Connected • Notifikasi real-time via WAHA
+              WhatsApp match notifications
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -146,21 +146,21 @@ export function WAAlertsModal() {
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {authError ? (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
-              <div className="mb-1 font-semibold">Akses WA Alerts tidak tersedia</div>
+              <div className="mb-1 font-semibold">VIP access required</div>
               <p className="leading-relaxed">
-                Fitur ini khusus pengguna VIP. Masuk dengan akun VIP atau hubungi admin untuk
-                aktivasi.
+                Sign in with a VIP account to enable
+                WhatsApp alerts.
               </p>
             </div>
           ) : (
             <div className="space-y-5">
               <section className="space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Rule Aktif
+                  Active rules
                 </h3>
                 {isPending ? (
                   <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" /> Memuat rules...
+                    <Loader2 className="size-4 animate-spin" /> Loading rules…
                   </div>
                 ) : rules?.length ? (
                   <div className="space-y-2">
@@ -190,28 +190,28 @@ export function WAAlertsModal() {
                             type="button"
                             onClick={() => sendTest(rule.phone_e164)}
                             className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-live"
-                            title="Kirim WA uji"
-                            aria-label="Kirim WA uji"
+                            title="Send test message"
+                            aria-label="Send test message"
                           >
                             <Send className="size-3.5" />
                           </button>
                           <Switch
                             checked={rule.is_enabled}
                             onCheckedChange={(v) => toggleRule(rule, v)}
-                            aria-label={`Aktifkan rule ${targetLabel(rule.target_type)}`}
+                            aria-label={`Enable alert ${targetLabel(rule.target_type)}`}
                           />
                           <button
                             type="button"
                             onClick={() =>
                               remove.mutate(rule.id, {
-                                onSuccess: () => toast.success("Rule dihapus"),
+                                onSuccess: () => toast.success("Rule deleted"),
                                 onError: (err) =>
-                                  toast.error(err instanceof Error ? err.message : "Gagal menghapus"),
+                                  toast.error(err instanceof Error ? err.message : "Could not delete"),
                               })
                             }
                             className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-rose-400"
-                            title="Hapus rule"
-                            aria-label="Hapus rule"
+                            title="Delete rule"
+                            aria-label="Delete rule"
                           >
                             <Trash2 className="size-3.5" />
                           </button>
@@ -222,19 +222,19 @@ export function WAAlertsModal() {
                 ) : (
                   <div className="rounded-xl border border-dashed border-border bg-background/50 p-4 text-center text-xs text-muted-foreground">
                     <BellRing className="mx-auto mb-1.5 size-5" />
-                    Belum ada rule. Buat rule pertama di bawah.
+                    No rules yet. Create one below.
                   </div>
                 )}
               </section>
 
               <section className="space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Rule Baru
+                  New rule
                 </h3>
                 <div className="space-y-2">
                   <div>
                     <Label htmlFor="wa-phone" className="mb-1 text-[11px] text-muted-foreground">
-                      Nomor WhatsApp (E.164)
+                      WhatsApp number (E.164)
                     </Label>
                     <Input
                       id="wa-phone"
@@ -266,7 +266,7 @@ export function WAAlertsModal() {
                       </Select>
                     </div>
                     <div>
-                      <Label className="mb-1 text-[11px] text-muted-foreground">Kondisi</Label>
+                      <Label className="mb-1 text-[11px] text-muted-foreground">Condition</Label>
                       <Select
                         value={condition}
                         onValueChange={(v) => setCondition(v as ConditionType)}
@@ -287,7 +287,7 @@ export function WAAlertsModal() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <Label htmlFor="quiet-start" className="mb-1 text-[11px] text-muted-foreground">
-                        Quiet mulai (WIB)
+                        Start (WIB)
                       </Label>
                       <Input
                         id="quiet-start"
@@ -299,7 +299,7 @@ export function WAAlertsModal() {
                     </div>
                     <div>
                       <Label htmlFor="quiet-end" className="mb-1 text-[11px] text-muted-foreground">
-                        Quiet selesai (WIB)
+                        End (WIB)
                       </Label>
                       <Input
                         id="quiet-end"
@@ -317,14 +317,14 @@ export function WAAlertsModal() {
                     className="w-full bg-live text-emerald-950 hover:bg-live/85"
                   >
                     {create.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
-                    Tambah Rule WA
+                    Add WhatsApp alert
                   </Button>
                 </div>
               </section>
 
               <p className="rounded-xl border border-border bg-background/60 p-3 text-[11px] leading-relaxed text-muted-foreground">
-                Quiet Hours 01:00–05:00 WIB menyenyapkan notifikasi rutin; Big Match tetap
-                dikirim. Setiap event di-dedup di Redis agar tidak ada pesan ganda.
+                Quiet hours use Jakarta time (UTC+7). Big match notifications
+                can still arrive during quiet hours.
               </p>
             </div>
           )}

@@ -3,7 +3,7 @@ import { SignInForm } from "../_components/sign-in-form";
 
 export const metadata: Metadata = {
   title: "Sign In",
-  description: "Masuk ke PitchPulse untuk sinkronisasi pinned match, tim favorit, dan AI Daily Brief.",
+  description: "Sign in to sync your matches and favourite teams.",
 };
 
 export default function SignInPage() {

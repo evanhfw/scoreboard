@@ -18,11 +18,11 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 0,
     clock: "00'",
-    phase: "PRE-MATCH • LINEUP",
+    phase: "Starting line-ups",
     score: "0 - 0",
-    tag: "Formasi 4-3-3 vs 4-2-3-1",
+    tag: "4-3-3 vs 4-2-3-1",
     callout:
-      "Pemain siap kick-off di JIS. Cek jadwal tayang lokal & simpan ke kalender.",
+      "Arsenal start with a front three. Liverpool play with a lone striker.",
     xg: "0.00 — 0.00",
     possession: "50%",
     camPos: [0.4, 6.2, 7.4],
@@ -34,11 +34,11 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 1,
     clock: "34'",
-    phase: "FIRST HALF • HIGH PRESS",
+    phase: "First half",
     score: "1 - 0",
-    tag: "Passing Network • Persija Menekan",
+    tag: "Arsenal press forward",
     callout:
-      "Sirkulasi segitiga lini tengah Persija membuka ruang di sisi kanan. Laga ini ter-pin di Live Wall.",
+      "Short passes draw Liverpool inside and open space on the right.",
     xg: "0.94 — 0.38",
     possession: "54%",
     camPos: [-2.2, 5.5, 6.2],
@@ -50,11 +50,11 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 2,
     clock: "68'",
-    phase: "TURNING POINT • GOAL ARC",
+    phase: "Goal replay",
     score: "2 - 1",
-    tag: "⚡ Shot Arc: Witan Sulaeman (58')",
+    tag: "Bukayo Saka (58′)",
     callout:
-      "Tembakan melengkung xG 0.34 menembus pojok atas! AI Catch Me Up merangkumnya dalam 10 detik.",
+      "Saka cuts inside and curls the ball into the top corner.",
     xg: "1.84 — 0.92",
     possession: "57%",
     camPos: [3.1, 3.9, 4.8],
@@ -66,11 +66,11 @@ export const storyChapters: StoryChapter[] = [
   {
     index: 3,
     clock: "90+4'",
-    phase: "FULL TIME • TACTICAL RECAP",
+    phase: "Full-time",
     score: "2 - 1",
-    tag: "Dominasi Zona Akhir & AI Recap",
+    tag: "Arsenal win at home",
     callout:
-      "Peluit akhir berbunyi. Skor tetap aman di Spoiler-Free Mode sampai kamu siap nonton highlight.",
+      "Saka’s strike proves decisive at the Emirates.",
     xg: "2.12 — 1.05",
     possession: "57%",
     camPos: [0, 8.6, 4.2],
@@ -81,4 +81,4 @@ export const storyChapters: StoryChapter[] = [
   },
 ];
 
-export const chapterPills = ["00' Pre", "34' Live", "68' Gol", "90+4' FT"];
+export const chapterPills = ["00' Start", "34' Live", "68' Recap", "90+4' FT"];

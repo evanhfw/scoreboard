@@ -167,3 +167,11 @@ func TestESPNHTTPClientProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyReviewsAndDiscipline(t *testing.T) {
+	for text, want := range map[string]string{"Second yellow card": "red", "VAR decision: no goal": "var", "Penalty missed": "penalty"} {
+		if got := classifyEvent(espnKeyEvent{Text: text}); got != want {
+			t.Errorf("%s classified as %s", text, got)
+		}
+	}
+}

@@ -116,10 +116,12 @@ const getMatch = `-- name: GetMatch :one
 SELECT
     m.id, m.league_id, m.home_team_id, m.away_team_id, m.kickoff_at, m.status, m.minute,
     m.home_score, m.away_score, m.stadium, m.referee, m.is_big_match,
-    m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
+    m.stats_json, m.lineups_json, m.momentum_json, m.revision, m.updated_at,
     h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
     a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
-    l.name AS league_name, l.broadcast_label
+    l.name AS league_name, l.broadcast_label, l.logo_url AS league_logo_url,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'home' AND e.event_type = 'red') AS home_red_cards,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'away' AND e.event_type = 'red') AS away_red_cards
 FROM matches m
 JOIN teams h ON h.id = m.home_team_id
 JOIN teams a ON a.id = m.away_team_id
@@ -143,6 +145,7 @@ type GetMatchRow struct {
 	StatsJson      []byte    `json:"stats_json"`
 	LineupsJson    []byte    `json:"lineups_json"`
 	MomentumJson   []byte    `json:"momentum_json"`
+	Revision       int64     `json:"revision"`
 	UpdatedAt      time.Time `json:"updated_at"`
 	HomeName       string    `json:"home_name"`
 	HomeShortName  string    `json:"home_short_name"`
@@ -152,6 +155,9 @@ type GetMatchRow struct {
 	AwayLogoUrl    string    `json:"away_logo_url"`
 	LeagueName     string    `json:"league_name"`
 	BroadcastLabel string    `json:"broadcast_label"`
+	LeagueLogoUrl  string    `json:"league_logo_url"`
+	HomeRedCards   int64     `json:"home_red_cards"`
+	AwayRedCards   int64     `json:"away_red_cards"`
 }
 
 func (q *Queries) GetMatch(ctx context.Context, id string) (GetMatchRow, error) {
@@ -173,6 +179,7 @@ func (q *Queries) GetMatch(ctx context.Context, id string) (GetMatchRow, error) 
 		&i.StatsJson,
 		&i.LineupsJson,
 		&i.MomentumJson,
+		&i.Revision,
 		&i.UpdatedAt,
 		&i.HomeName,
 		&i.HomeShortName,
@@ -182,6 +189,9 @@ func (q *Queries) GetMatch(ctx context.Context, id string) (GetMatchRow, error) 
 		&i.AwayLogoUrl,
 		&i.LeagueName,
 		&i.BroadcastLabel,
+		&i.LeagueLogoUrl,
+		&i.HomeRedCards,
+		&i.AwayRedCards,
 	)
 	return i, err
 }
@@ -301,10 +311,12 @@ const listMatches = `-- name: ListMatches :many
 SELECT
     m.id, m.league_id, m.home_team_id, m.away_team_id, m.kickoff_at, m.status, m.minute,
     m.home_score, m.away_score, m.stadium, m.referee, m.is_big_match,
-    m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
+    m.stats_json, m.lineups_json, m.momentum_json, m.revision, m.updated_at,
     h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
     a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
-    l.name AS league_name, l.broadcast_label
+    l.name AS league_name, l.broadcast_label, l.logo_url AS league_logo_url,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'home' AND e.event_type = 'red') AS home_red_cards,
+    (SELECT count(*) FROM match_events e WHERE e.match_id = m.id AND e.side = 'away' AND e.event_type = 'red') AS away_red_cards
 FROM matches m
 JOIN teams h ON h.id = m.home_team_id
 JOIN teams a ON a.id = m.away_team_id
@@ -313,7 +325,7 @@ WHERE m.kickoff_at >= $1
   AND m.kickoff_at < $2
   AND ($3::text = '' OR m.league_id = $3::text)
   AND ($4::text = '' OR m.status = $4::text)
-ORDER BY m.kickoff_at ASC
+ORDER BY m.kickoff_at ASC, m.id ASC
 `
 
 type ListMatchesParams struct {
@@ -339,6 +351,7 @@ type ListMatchesRow struct {
 	StatsJson      []byte    `json:"stats_json"`
 	LineupsJson    []byte    `json:"lineups_json"`
 	MomentumJson   []byte    `json:"momentum_json"`
+	Revision       int64     `json:"revision"`
 	UpdatedAt      time.Time `json:"updated_at"`
 	HomeName       string    `json:"home_name"`
 	HomeShortName  string    `json:"home_short_name"`
@@ -348,6 +361,9 @@ type ListMatchesRow struct {
 	AwayLogoUrl    string    `json:"away_logo_url"`
 	LeagueName     string    `json:"league_name"`
 	BroadcastLabel string    `json:"broadcast_label"`
+	LeagueLogoUrl  string    `json:"league_logo_url"`
+	HomeRedCards   int64     `json:"home_red_cards"`
+	AwayRedCards   int64     `json:"away_red_cards"`
 }
 
 func (q *Queries) ListMatches(ctx context.Context, arg ListMatchesParams) ([]ListMatchesRow, error) {
@@ -380,6 +396,7 @@ func (q *Queries) ListMatches(ctx context.Context, arg ListMatchesParams) ([]Lis
 			&i.StatsJson,
 			&i.LineupsJson,
 			&i.MomentumJson,
+			&i.Revision,
 			&i.UpdatedAt,
 			&i.HomeName,
 			&i.HomeShortName,
@@ -389,6 +406,9 @@ func (q *Queries) ListMatches(ctx context.Context, arg ListMatchesParams) ([]Lis
 			&i.AwayLogoUrl,
 			&i.LeagueName,
 			&i.BroadcastLabel,
+			&i.LeagueLogoUrl,
+			&i.HomeRedCards,
+			&i.AwayRedCards,
 		); err != nil {
 			return nil, err
 		}
@@ -447,6 +467,60 @@ func (q *Queries) NextFixturesByTeam(ctx context.Context, arg NextFixturesByTeam
 			&i.OpponentName,
 			&i.OpponentShortName,
 			&i.OpponentLogoUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const previousMeetings = `-- name: PreviousMeetings :many
+SELECT m.id, m.kickoff_at, h.name AS home_name, a.name AS away_name, m.home_score, m.away_score
+FROM matches m
+JOIN teams h ON h.id = m.home_team_id
+JOIN teams a ON a.id = m.away_team_id
+WHERE m.status = 'FINISHED' AND m.kickoff_at < $3
+  AND ((m.home_team_id = $1 AND m.away_team_id = $2)
+    OR (m.home_team_id = $2 AND m.away_team_id = $1))
+ORDER BY m.kickoff_at DESC
+LIMIT 5
+`
+
+type PreviousMeetingsParams struct {
+	HomeTeamID string    `json:"home_team_id"`
+	AwayTeamID string    `json:"away_team_id"`
+	KickoffAt  time.Time `json:"kickoff_at"`
+}
+
+type PreviousMeetingsRow struct {
+	ID        string    `json:"id"`
+	KickoffAt time.Time `json:"kickoff_at"`
+	HomeName  string    `json:"home_name"`
+	AwayName  string    `json:"away_name"`
+	HomeScore int32     `json:"home_score"`
+	AwayScore int32     `json:"away_score"`
+}
+
+func (q *Queries) PreviousMeetings(ctx context.Context, arg PreviousMeetingsParams) ([]PreviousMeetingsRow, error) {
+	rows, err := q.db.Query(ctx, previousMeetings, arg.HomeTeamID, arg.AwayTeamID, arg.KickoffAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PreviousMeetingsRow{}
+	for rows.Next() {
+		var i PreviousMeetingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KickoffAt,
+			&i.HomeName,
+			&i.AwayName,
+			&i.HomeScore,
+			&i.AwayScore,
 		); err != nil {
 			return nil, err
 		}
@@ -677,6 +751,18 @@ ON CONFLICT (id) DO UPDATE SET
     stadium = EXCLUDED.stadium,
     referee = EXCLUDED.referee,
     is_big_match = EXCLUDED.is_big_match,
+    revision = CASE
+        WHEN matches.status IS DISTINCT FROM EXCLUDED.status
+          OR matches.minute IS DISTINCT FROM EXCLUDED.minute
+          OR matches.home_score IS DISTINCT FROM EXCLUDED.home_score
+          OR matches.away_score IS DISTINCT FROM EXCLUDED.away_score
+          OR matches.kickoff_at IS DISTINCT FROM EXCLUDED.kickoff_at
+          OR matches.stadium IS DISTINCT FROM EXCLUDED.stadium
+          OR matches.referee IS DISTINCT FROM EXCLUDED.referee
+          OR matches.is_big_match IS DISTINCT FROM EXCLUDED.is_big_match
+        THEN matches.revision + 1
+        ELSE matches.revision
+    END,
     updated_at = NOW()
 `
 

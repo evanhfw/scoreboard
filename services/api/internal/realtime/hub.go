@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -17,14 +18,19 @@ import (
 )
 
 const (
-	clientBuffer   = 32
-	heartbeatEvery = 25 * time.Second
+	defaultClientBuffer = 32
+	heartbeatEvery      = 25 * time.Second
 )
+
+var resyncFrame = []byte("event: resync\ndata: {\"reason\":\"overflow\"}\n\n")
 
 // Hub fans eventbus publications out to connected SSE clients.
 type Hub struct {
-	bus       *eventbus.Bus
-	heartbeat time.Duration
+	bus          *eventbus.Bus
+	heartbeat    time.Duration
+	clientBuffer int
+	onDrop       func()
+	dropped      atomic.Int64
 
 	mu      sync.RWMutex
 	clients map[*client]struct{}
@@ -32,17 +38,38 @@ type Hub struct {
 
 // client is one SSE stream. A nil matches set means "every match".
 type client struct {
-	matches map[string]struct{}
-	frames  chan []byte
+	matches    map[string]struct{}
+	frames     chan []byte
+	overflow   chan struct{}
+	overflowed sync.Once
+}
+
+func (c *client) markOverflow() {
+	c.overflowed.Do(func() {
+		close(c.overflow)
+	})
 }
 
 // NewHub creates a hub reading from bus. Call Run to start consuming.
 func NewHub(bus *eventbus.Bus) *Hub {
 	return &Hub{
-		bus:       bus,
-		heartbeat: heartbeatEvery,
-		clients:   make(map[*client]struct{}),
+		bus:          bus,
+		heartbeat:    heartbeatEvery,
+		clientBuffer: defaultClientBuffer,
+		clients:      make(map[*client]struct{}),
 	}
+}
+
+// SetOnDrop registers a callback invoked when an SSE client buffer overflows.
+func (h *Hub) SetOnDrop(fn func()) {
+	h.mu.Lock()
+	h.onDrop = fn
+	h.mu.Unlock()
+}
+
+// DroppedCount returns total dropped SSE frames.
+func (h *Hub) DroppedCount() int64 {
+	return h.dropped.Load()
 }
 
 // Run consumes eventbus publications until ctx is cancelled.
@@ -82,12 +109,20 @@ func (h *Hub) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c := &client{matches: parseIDs(r.URL.Query().Get("ids")), frames: make(chan []byte, clientBuffer)}
+	bufSize := h.clientBuffer
+	if bufSize <= 0 {
+		bufSize = defaultClientBuffer
+	}
+	c := &client{
+		matches:  parseIDs(r.URL.Query().Get("ids")),
+		frames:   make(chan []byte, bufSize),
+		overflow: make(chan struct{}),
+	}
 	h.add(c)
 	defer h.remove(c)
 
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
@@ -100,6 +135,11 @@ func (h *Hub) handleStream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-c.overflow:
+			// Signal resync and close the stream so EventSource reconnects and fetches current state.
+			_, _ = w.Write(resyncFrame)
+			flusher.Flush()
 			return
 		case frame := <-c.frames:
 			if _, err := w.Write(frame); err != nil {
@@ -123,7 +163,7 @@ func (h *Hub) broadcast(event string, payload any, matchID string) {
 	frame := []byte(fmt.Sprintf("event: %s\ndata: %s\n\n", event, data))
 
 	h.mu.RLock()
-	defer h.mu.RUnlock()
+	onDrop := h.onDrop
 	for c := range h.clients {
 		if c.matches != nil {
 			if _, ok := c.matches[matchID]; !ok {
@@ -132,9 +172,15 @@ func (h *Hub) broadcast(event string, payload any, matchID string) {
 		}
 		select {
 		case c.frames <- frame:
-		default: // drop for slow clients instead of stalling ingestion
+		default:
+			h.dropped.Add(1)
+			if onDrop != nil {
+				onDrop()
+			}
+			c.markOverflow()
 		}
 	}
+	h.mu.RUnlock()
 }
 
 func (h *Hub) add(c *client) {

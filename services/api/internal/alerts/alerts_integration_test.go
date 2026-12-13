@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -47,6 +48,54 @@ func TestIntegrationWAAlertRuleCRUD(t *testing.T) {
 		t.Fatalf("create rule: %v", err)
 	}
 	assertAlertRule(t, created, userID, "GOAL_OR_RED", true, 22*3600*1e6, 6*3600*1e6)
+
+	t.Run("exclusive claim and crash recovery", func(t *testing.T) {
+		now := time.Now().UTC()
+		_, err := q.EnqueueWAAlertOutbox(ctx, alertsdb.EnqueueWAAlertOutboxParams{
+			RuleID: created.ID, DedupKey: uuid.NewString(), MatchID: "test", EventKey: "goal", PhoneE164: created.PhoneE164, Body: "goal", NextAttemptAt: now.Add(-time.Minute),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		first, err := q.WithTx(tx).ClaimWAAlert(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkBusy := func() {
+			t.Helper()
+			wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if _, err := q.ClaimWAAlert(wait, now); !errors.Is(err, pgx.ErrNoRows) {
+				t.Fatalf("second worker should skip job: %v", err)
+			}
+		}
+		checkBusy()
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		checkBusy()
+		if _, err := pool.Exec(ctx, "UPDATE wa_alert_outbox SET next_attempt_at=now()-interval '1 second' WHERE id=$1", first.ID); err != nil {
+			t.Fatal(err)
+		}
+		second, err := q.ClaimWAAlert(ctx, time.Now())
+		if err != nil || second.ID != first.ID {
+			t.Fatalf("reclaim: %v", err)
+		}
+		if err := q.MarkWAAlertRetry(ctx, first, now, "late", now); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("stale retry: %v", err)
+		}
+		if err := q.MarkWAAlertDelivered(ctx, second, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := q.MarkWAAlertFailed(ctx, first, "late", now); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("stale failure: %v", err)
+		}
+	})
 
 	got, err := q.GetWAAlertRule(ctx, alertsdb.GetWAAlertRuleParams{ID: created.ID, UserID: userID})
 	if err != nil {

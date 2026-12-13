@@ -16,6 +16,7 @@ import type {
   WAAlertRule,
 } from "@/lib/types";
 import { useUI } from "@/stores/ui";
+import { mergeMatchDetailRevision, mergeMatchListRevision } from "./revision";
 
 export function useMe() {
   return useQuery({
@@ -26,14 +27,19 @@ export function useMe() {
 }
 
 export function useMatches(date?: string, status?: string) {
-  const params = new URLSearchParams();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const params = new URLSearchParams({ tz: timeZone });
   if (date) params.set("date", date);
   if (status) params.set("status", status);
   const qs = params.toString();
   return useQuery({
-    queryKey: ["matches", date ?? "", status ?? ""],
-    queryFn: () =>
-      api<{ matches: Match[] }>(`/api/v1/matches${qs ? `?${qs}` : ""}`).then((r) => r.matches),
+    queryKey: ["matches", date ?? "", status ?? "", timeZone],
+    enabled: Boolean(date || status),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    structuralSharing: (oldData, newData) =>
+      mergeMatchListRevision(oldData as Match[] | undefined, newData as Match[]),
+    queryFn: () => api<{ matches: Match[] }>(`/api/v1/matches${qs ? `?${qs}` : ""}`).then((r) => r.matches),
   });
 }
 
@@ -42,19 +48,28 @@ export function useMatch(id: string) {
     queryKey: ["match", id],
     queryFn: () => api<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`),
     enabled: Boolean(id),
-    refetchInterval: (query) => (query.state.data?.match.status === "LIVE" ? 20_000 : false),
+    structuralSharing: (oldData, newData) =>
+      mergeMatchDetailRevision(oldData as MatchDetail | undefined, newData as MatchDetail),
+    refetchInterval: (query) => (query.state.data?.match.status === "FINISHED" ? false : 30_000),
   });
 }
 
-export function usePinnedMatches(ids: string[]) {
+export function usePinResults(ids: string[]) {
   const results = useQueries({
     queries: ids.map((id) => ({
       queryKey: ["match", id],
       queryFn: () => api<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`),
+      structuralSharing: (oldData: unknown, newData: unknown) =>
+        mergeMatchDetailRevision(oldData as MatchDetail | undefined, newData as MatchDetail),
       staleTime: 30_000,
+      refetchInterval: 60_000,
     })),
   });
-  return results
+  return results;
+}
+
+export function usePinnedMatches(ids: string[]) {
+  return usePinResults(ids)
     .map((r) => r.data?.match)
     .filter((m): m is Match => Boolean(m));
 }
@@ -129,11 +144,12 @@ export function usePlayer(id: string) {
 
 export function useSearch(query: string, limit = 8) {
   const q = query.trim();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return useQuery({
-    queryKey: ["search", q, limit],
+    queryKey: ["search", q, limit, timeZone],
     queryFn: () =>
       api<{ results: SearchResult[] }>(
-        `/api/v1/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+        `/api/v1/search?q=${encodeURIComponent(q)}&limit=${limit}&tz=${encodeURIComponent(timeZone)}`,
       ).then((r) => r.results),
     enabled: q.length > 0,
     staleTime: 30_000,
@@ -153,11 +169,10 @@ export function useDailyBrief(enabled: boolean) {
 export function useAISummary(matchId: string, kind: "preview" | "catchup" | "recap", enabled: boolean) {
   return useQuery({
     queryKey: ["ai", kind, matchId],
-    queryFn: () =>
-      api<AISummary>(`/api/v1/ai/matches/${encodeURIComponent(matchId)}/${kind}`),
+    queryFn: () => api<AISummary>(`/api/v1/ai/matches/${encodeURIComponent(matchId)}/${kind}`),
     enabled: enabled && Boolean(matchId),
     retry: false,
-    staleTime: 10 * 60_000,
+    staleTime: kind === "catchup" ? 30_000 : 10 * 60_000,
   });
 }
 
@@ -187,8 +202,7 @@ export function useWAAlertMutations() {
     onSuccess: invalidate,
   });
   const remove = useMutation({
-    mutationFn: (id: string) =>
-      api(`/api/v1/vip/wa-alerts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    mutationFn: (id: string) => api(`/api/v1/vip/wa-alerts/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: invalidate,
   });
   return { create, update, remove };

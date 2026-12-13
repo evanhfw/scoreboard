@@ -11,58 +11,18 @@ import {
   PolarGrid,
   Radar,
   RadarChart,
-  ReferenceLine,
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import type { FDRFixture, PlayerStat } from "@/lib/types";
-import { fdrColor, type MomentumPoint } from "./format";
-
-const momentumConfig = { value: { label: "Momentum", color: "#10B981" } } satisfies ChartConfig;
-
-export function MomentumChart({ points }: { points: MomentumPoint[] }) {
-  return (
-    <ChartContainer config={momentumConfig} className="h-44 w-full">
-      <BarChart data={points} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="#1F2937" strokeDasharray="3 3" />
-        <XAxis
-          dataKey="label"
-          tickLine={false}
-          axisLine={false}
-          tick={{ fill: "#94A3B8", fontSize: 10 }}
-          interval="preserveStartEnd"
-        />
-        <YAxis hide domain={[-100, 100]} />
-        <ReferenceLine y={0} stroke="#334155" />
-        <ChartTooltip
-          cursor={false}
-          content={<ChartTooltipContent hideLabel />}
-        />
-        <Bar dataKey="value" radius={[3, 3, 3, 3]} maxBarSize={22}>
-          {points.map((p, i) => (
-            <Cell key={`${p.label}-${i}`} fill={p.value < 0 ? "#38BDF8" : "#10B981"} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ChartContainer>
-  );
-}
+import { fdrColor } from "./format";
 
 const progressionConfig = {
-  points: { label: "Poin", color: "#10B981" },
+  points: { label: "Points", color: "#10B981" },
 } satisfies ChartConfig;
 
-export function ProgressionChart({
-  data,
-}: {
-  data: { matchday: number; points: number }[];
-}) {
+export function ProgressionChart({ data }: { data: { matchday: number; points: number }[] }) {
   return (
     <ChartContainer config={progressionConfig} className="h-48 w-full">
       <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -80,12 +40,7 @@ export function ProgressionChart({
           tick={{ fill: "#94A3B8", fontSize: 10 }}
           tickFormatter={(v: number) => `MD${v}`}
         />
-        <YAxis
-          width={28}
-          tickLine={false}
-          axisLine={false}
-          tick={{ fill: "#94A3B8", fontSize: 10 }}
-        />
+        <YAxis width={28} tickLine={false} axisLine={false} tick={{ fill: "#94A3B8", fontSize: 10 }} />
         <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
         <Area
           type="monotone"
@@ -99,7 +54,7 @@ export function ProgressionChart({
   );
 }
 
-const fdrConfig = { difficulty: { label: "Kesulitan", color: "#10B981" } } satisfies ChartConfig;
+const fdrConfig = { difficulty: { label: "Difficulty", color: "#10B981" } } satisfies ChartConfig;
 
 export function FDRChart({ fixtures }: { fixtures: FDRFixture[] }) {
   const data = fixtures.slice(0, 6).map((f) => ({
@@ -129,8 +84,8 @@ export function FDRChart({ fixtures }: { fixtures: FDRFixture[] }) {
 }
 
 const radarConfig = {
-  primary: { label: "Pemain", color: "#10B981" },
-  compare: { label: "Pembanding", color: "#8B5CF6" },
+  primary: { label: "Player", color: "#10B981" },
+  compare: { label: "Comparison", color: "#8B5CF6" },
 } satisfies ChartConfig;
 
 export function PlayerRadarChart({
@@ -151,7 +106,7 @@ export function PlayerRadarChart({
   if (data.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
-        Data radar pemain belum tersedia.
+        Player radar data is unavailable.
       </div>
     );
   }
@@ -162,16 +117,10 @@ export function PlayerRadarChart({
           <PolarGrid stroke="#1F2937" />
           <PolarAngleAxis dataKey="metric" tick={{ fill: "#94A3B8", fontSize: 10 }} />
           <ChartTooltip content={<ChartTooltipContent />} />
-          <Radar
-            name={primaryName}
-            dataKey="primary"
-            stroke="#10B981"
-            fill="#10B981"
-            fillOpacity={0.25}
-          />
+          <Radar name={primaryName} dataKey="primary" stroke="#10B981" fill="#10B981" fillOpacity={0.25} />
           {compare && (
             <Radar
-              name={compareName ?? "Pembanding"}
+              name={compareName ?? "Comparison"}
               dataKey="compare"
               stroke="#8B5CF6"
               fill="#8B5CF6"
@@ -201,7 +150,7 @@ export function LeadersChart({ data, unit }: { data: PlayerStat[]; unit: string 
   if (rows.length === 0) {
     return (
       <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
-        Belum ada data {unit.toLowerCase()}.
+        No data for {unit.toLowerCase()}.
       </div>
     );
   }

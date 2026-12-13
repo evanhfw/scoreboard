@@ -23,22 +23,22 @@ export function SignInForm() {
     event.preventDefault();
     setError(null);
     if (!email.includes("@")) {
-      setError("Format email belum valid.");
+      setError("Enter a valid email address.");
       return;
     }
     if (password.length === 0) {
-      setError("Masukkan password kamu.");
+      setError("Enter your password.");
       return;
     }
 
     setPending(true);
     try {
       await api("/api/v1/auth/signin", { method: "POST", body: { email, password } });
-      toast.success("Berhasil masuk. Selamat datang kembali!");
+      toast.success("Welcome back!");
       router.push("/matches");
       router.refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal masuk. Coba lagi.");
+      setError(err instanceof ApiError ? err.message : "Could not sign in. Please try again.");
     } finally {
       setPending(false);
     }
@@ -47,9 +47,9 @@ export function SignInForm() {
   return (
     <div className="space-y-5 rounded-3xl border border-line bg-surface p-6">
       <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-white">Masuk ke PitchPulse</h1>
+        <h1 className="text-xl font-extrabold tracking-tight text-white">Sign in to Rondo</h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Sinkronkan Pinned Match dan tim favoritmu di semua perangkat.
+          Sync pinned matches and favourite teams across devices.
         </p>
       </div>
 
@@ -57,7 +57,7 @@ export function SignInForm() {
 
       <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
         <div className="h-px flex-1 bg-line" />
-        <span>atau dengan email</span>
+        <span>or use email</span>
         <div className="h-px flex-1 bg-line" />
       </div>
 
@@ -74,7 +74,7 @@ export function SignInForm() {
             onChange={(event) => setEmail(event.target.value)}
             autoComplete="email"
             required
-            placeholder="nama@email.com"
+            placeholder="name@example.com"
             className="h-10 text-xs"
           />
         </div>
@@ -89,14 +89,14 @@ export function SignInForm() {
 
         <Button type="submit" disabled={pending} className="h-11 w-full text-xs font-bold shadow-lg shadow-live/20">
           {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {pending ? "Memproses…" : "Sign In Sekarang"}
+          {pending ? "Please wait…" : "Sign in"}
         </Button>
       </form>
 
       <p className="text-center text-xs text-muted-foreground">
-        Belum punya akun?{" "}
+        New here?{" "}
         <Link href="/signup" className="font-semibold text-live hover:underline">
-          Daftar gratis
+          Sign up free
         </Link>
       </p>
     </div>

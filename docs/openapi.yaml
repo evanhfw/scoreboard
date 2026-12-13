@@ -22,18 +22,48 @@ paths:
   /healthz:
     get:
       tags: [realtime]
-      summary: Liveness + dependency status
+      summary: Process liveness probe (always 200 without blocking on dependencies)
       responses:
         "200":
-          description: OK
+          description: Process is alive
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   status: { type: string, example: ok }
+
+  /readyz:
+    get:
+      tags: [realtime]
+      summary: Service readiness probe (bounded check; 503 when PostgreSQL is unavailable)
+      responses:
+        "200":
+          description: Ready (or degraded without Redis)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
                   postgres: { type: string, enum: [ok, down] }
-                  redis: { type: string, enum: [ok, down] }
+                  redis: { type: string, enum: [ok, degraded, down] }
+                  degraded_without_redis:
+                    type: array
+                    items: { type: string }
+        "503":
+          description: Required dependency unavailable
+
+  /metrics:
+    get:
+      tags: [realtime]
+      summary: Low-cardinality operational metrics (Prometheus text format)
+      responses:
+        "200":
+          description: Metrics exposition
+          content:
+            text/plain:
+              schema: { type: string }
 
   /api/v1/auth/signup:
     post:
@@ -221,9 +251,15 @@ paths:
   /api/v1/matches:
     get:
       tags: [matches]
-      summary: Daftar match (default hari ini WIB)
+      summary: Daftar match (dated dalam timezone lokal, atau undated status=LIVE lintas tanggal kickoff)
+      description: |
+        Permintaan dengan `status=LIVE` tanpa parameter `date` mengembalikan semua pertandingan LIVE
+        aktif lintas tanggal kickoff (agar laga yang melewati tengah malam tetap terlihat) sambil
+        mempertahankan filter `league`, dan tidak di-cache. Permintaan dengan `date` (atau tanpa
+        `status=LIVE`) menggunakan batas hari kalender lokal berdasarkan `tz` (default `Asia/Jakarta`).
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: tz, in: query, schema: { type: string, example: Asia/Jakarta } }
         - { name: league, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string, enum: [UPCOMING, LIVE, FINISHED, POSTPONED] } }
       responses:
@@ -353,12 +389,14 @@ paths:
   /api/v1/stream/matches:
     get:
       tags: [realtime]
-      summary: SSE skor live (match & state events)
+      summary: SSE skor live (match, state, dan resync events)
       description: |
         `Content-Type: text/event-stream`. Event bernama `match` (payload
-        MatchEventOccurred) dan `state` (payload MatchStateUpdated). Komentar
-        heartbeat `: ping` dikirim tiap 25 detik. Filter opsional `ids=m1,m2`;
-        tanpa filter, semua match live dikirim.
+        MatchEventOccurred, menyertakan `revision`) dan `state` (payload
+        MatchStateUpdated, menyertakan `revision`). Jika buffer subscriber penuh,
+        server mengirim `event: resync` lalu menutup stream agar klien reconnect
+        dan refetch state terbaru. Komentar heartbeat `: ping` dikirim tiap 25 detik.
+        Filter opsional `ids=m1,m2`; tanpa filter, semua match live dikirim.
       parameters:
         - { name: ids, in: query, schema: { type: string, example: "m1,m2" } }
       responses:
@@ -645,6 +683,7 @@ components:
         minute: { type: string, example: "67'" }
         home_score: { type: integer }
         away_score: { type: integer }
+        revision: { type: integer, format: int64, minimum: 1, description: "Monotonic match revision incremented on committed updates" }
         stadium: { type: string }
         referee: { type: string }
         is_big_match: { type: boolean }

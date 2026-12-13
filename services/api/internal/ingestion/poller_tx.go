@@ -1,0 +1,252 @@
+package ingestion
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
+	"github.com/pitchpulse/api/internal/platform/eventbus"
+)
+
+// TxStore executes a callback inside an atomic database transaction.
+type TxStore interface {
+	Store
+	InTx(ctx context.Context, fn func(txStore Store, tx pgx.Tx) error) error
+}
+
+// TxCommitHook runs inside the match write transaction right before commit,
+// allowing outbox rows to be written atomically with committed match changes.
+type TxCommitHook func(ctx context.Context, tx pgx.Tx, events []eventbus.MatchEventOccurred, states []eventbus.MatchStateUpdated) error
+
+type pgStore struct {
+	*matchesdb.Queries
+	pool *pgxpool.Pool
+}
+
+func newPGStore(pool *pgxpool.Pool) *pgStore {
+	return &pgStore{Queries: matchesdb.New(pool), pool: pool}
+}
+
+func (s *pgStore) InTx(ctx context.Context, fn func(txStore Store, tx pgx.Tx) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(s.WithTx(tx), tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (p *Poller) step(ctx context.Context) time.Duration {
+	if p.leader != nil {
+		ok, err := p.leader.AcquireOrRenew(ctx)
+		if err != nil {
+			p.log.Warn("ingestion_leader_check_failed", "err", err)
+			return p.liveEvery
+		}
+		if !ok {
+			return p.liveEvery
+		}
+	}
+	live, upcoming := p.pollOnce(ctx)
+	return p.intervalFor(live, upcoming)
+}
+
+func (p *Poller) fetchLeagueScoreboards(
+	ctx context.Context,
+	league LeagueInfo,
+	now time.Time,
+	trackedLive map[string]matchesdb.TrackedLiveMatchRow,
+) (Scoreboard, error) {
+	todayKey := now.Format("20060102")
+	sbToday, err := fetchWithGroup(&p.group, "scoreboard:"+league.ID+":"+todayKey, func() (Scoreboard, error) {
+		return p.provider.FetchScoreboard(ctx, league.ID, now)
+	})
+	if err != nil {
+		return Scoreboard{}, err
+	}
+
+	// Include unfinished fixtures from the previous provider day when tracked live fixtures exist
+	// or during the early hours of a new day when late-night games cross midnight.
+	needPrevDay := len(trackedLive) > 0 || now.UTC().Hour() < 6 || now.In(wib).Hour() < 6
+	if !needPrevDay {
+		for _, snap := range p.prev {
+			if snap.LeagueID == league.ID && snap.Status == "LIVE" {
+				needPrevDay = true
+				break
+			}
+		}
+	}
+	if !needPrevDay {
+		return sbToday, nil
+	}
+
+	prevDay := now.AddDate(0, 0, -1)
+	prevKey := prevDay.Format("20060102")
+	sbPrev, err := fetchWithGroup(&p.group, "scoreboard:"+league.ID+":"+prevKey, func() (Scoreboard, error) {
+		return p.provider.FetchScoreboard(ctx, league.ID, prevDay)
+	})
+	if err != nil {
+		p.log.Warn("ingestion_prev_day_scoreboard_failed", "league", league.ID, "err", err)
+		return sbToday, nil
+	}
+
+	byID := make(map[string]MatchInfo, len(sbToday.Matches)+len(sbPrev.Matches))
+	order := make([]string, 0, len(sbToday.Matches)+len(sbPrev.Matches))
+	for _, m := range sbPrev.Matches {
+		_, wasTracked := trackedLive[m.ID]
+		prevSnap, hadPrev := p.prev[m.ID]
+		if m.Status == "LIVE" || wasTracked || (hadPrev && prevSnap.Status == "LIVE") {
+			byID[m.ID] = m
+			order = append(order, m.ID)
+		}
+	}
+	for _, m := range sbToday.Matches {
+		if _, exists := byID[m.ID]; !exists {
+			order = append(order, m.ID)
+		}
+		byID[m.ID] = m
+	}
+
+	merged := make([]MatchInfo, 0, len(order))
+	for _, id := range order {
+		merged = append(merged, byID[id])
+	}
+	sbToday.Matches = merged
+	return sbToday, nil
+}
+
+func (p *Poller) commitMatch(
+	ctx context.Context,
+	m MatchInfo,
+	details MatchDetails,
+	summaryOK bool,
+	now time.Time,
+) (matchSnapshot, []eventbus.MatchEventOccurred, *eventbus.MatchStateUpdated, error) {
+	before, hadBefore := p.prev[m.ID]
+	snap := snapshotFromMatch(m)
+	// Preserve previously known events when summary fetch failed or was skipped.
+	if hadBefore && len(before.Events) > 0 {
+		snap.Events = append([]EventInfo(nil), before.Events...)
+	}
+	if summaryOK {
+		known := make(map[string]bool, len(snap.Events))
+		for _, ev := range snap.Events {
+			known[ev.ID] = true
+		}
+		for _, ev := range details.Events {
+			if !known[ev.ID] {
+				snap.Events = append(snap.Events, ev)
+			}
+		}
+	}
+
+	var committedEvents []eventbus.MatchEventOccurred
+	var committedState *eventbus.MatchStateUpdated
+
+	runWrites := func(st Store, tx pgx.Tx) error {
+		if err := p.upsertTeamsWithStore(ctx, st, m); err != nil {
+			return err
+		}
+		rev, err := st.UpsertMatchReturningRevision(ctx, matchesdb.UpsertMatchParams{
+			ID:         m.ID,
+			LeagueID:   m.LeagueID,
+			HomeTeamID: m.HomeTeam.ID,
+			AwayTeamID: m.AwayTeam.ID,
+			KickoffAt:  m.KickoffAt,
+			Status:     m.Status,
+			Minute:     m.Minute,
+			HomeScore:  int32(m.HomeScore),
+			AwayScore:  int32(m.AwayScore),
+			Stadium:    m.Stadium,
+			Referee:    m.Referee,
+			IsBigMatch: m.IsBigMatch,
+		})
+		if err != nil {
+			return err
+		}
+		if summaryOK {
+			if err := st.UpdateMatchDetails(ctx, matchesdb.UpdateMatchDetailsParams{
+				ID:           m.ID,
+				StatsJson:    defaultJSON(details.Stats, "[]"),
+				LineupsJson:  defaultJSON(details.Lineups, "{}"),
+				MomentumJson: defaultJSON(details.Momentum, "[]"),
+			}); err != nil {
+				return err
+			}
+			for _, ev := range details.Events {
+				if err := st.UpsertMatchEvent(ctx, matchesdb.UpsertMatchEventParams{
+					ID:         ev.ID,
+					MatchID:    m.ID,
+					Minute:     ev.Minute,
+					EventType:  ev.EventType,
+					Side:       ev.Side,
+					PlayerID:   ev.PlayerID,
+					PlayerName: ev.PlayerName,
+					Detail:     ev.Detail,
+				}); err != nil {
+					return err
+				}
+			}
+			if hadBefore && len(snap.Events) > len(before.Events) && rev == before.Revision {
+				bumped, err := st.BumpMatchRevision(ctx, m.ID)
+				if err != nil {
+					return err
+				}
+				rev = bumped
+			}
+		}
+		snap.Revision = rev
+
+		if hadBefore {
+			committedEvents, committedState = diffMatch(before, snap, now)
+		}
+		if p.txHook != nil && tx != nil && (len(committedEvents) > 0 || committedState != nil) {
+			var states []eventbus.MatchStateUpdated
+			if committedState != nil {
+				states = []eventbus.MatchStateUpdated{*committedState}
+			}
+			if err := p.txHook(ctx, tx, committedEvents, states); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if txStore, ok := p.store.(TxStore); ok {
+		if err := txStore.InTx(ctx, runWrites); err != nil {
+			return matchSnapshot{}, nil, nil, err
+		}
+	} else {
+		if err := runWrites(p.store, nil); err != nil {
+			return matchSnapshot{}, nil, nil, err
+		}
+	}
+
+	return snap, committedEvents, committedState, nil
+}
+
+func (p *Poller) upsertTeamsWithStore(ctx context.Context, st Store, m MatchInfo) error {
+	for _, team := range []TeamInfo{m.HomeTeam, m.AwayTeam} {
+		if team.ID == "" {
+			continue
+		}
+		if err := st.UpsertTeam(ctx, matchesdb.UpsertTeamParams{
+			ID:        team.ID,
+			LeagueID:  m.LeagueID,
+			Name:      team.Name,
+			ShortName: team.ShortName,
+			LogoUrl:   team.LogoURL,
+			Venue:     team.Venue,
+			FormLast5: team.Form,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

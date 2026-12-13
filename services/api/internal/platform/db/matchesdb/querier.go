@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	BumpMatchRevision(ctx context.Context, id string) (int64, error)
 	EnsureTeam(ctx context.Context, arg EnsureTeamParams) error
 	FinishedMatchesByTeam(ctx context.Context, arg FinishedMatchesByTeamParams) ([]FinishedMatchesByTeamRow, error)
 	GetLeague(ctx context.Context, id string) (GetLeagueRow, error)
@@ -16,10 +17,13 @@ type Querier interface {
 	GetPlayer(ctx context.Context, id string) (GetPlayerRow, error)
 	GetTeam(ctx context.Context, id string) (GetTeamRow, error)
 	LatestSeason(ctx context.Context, leagueID string) (string, error)
+	ListLiveMatches(ctx context.Context, leagueID string) ([]ListMatchesRow, error)
 	ListMatchEvents(ctx context.Context, matchID string) ([]ListMatchEventsRow, error)
 	ListMatches(ctx context.Context, arg ListMatchesParams) ([]ListMatchesRow, error)
 	ListStandings(ctx context.Context, arg ListStandingsParams) ([]ListStandingsRow, error)
+	ListTrackedLiveMatches(ctx context.Context) ([]TrackedLiveMatchRow, error)
 	NextFixturesByTeam(ctx context.Context, arg NextFixturesByTeamParams) ([]NextFixturesByTeamRow, error)
+	PreviousMeetings(ctx context.Context, arg PreviousMeetingsParams) ([]PreviousMeetingsRow, error)
 	SearchMatches(ctx context.Context, arg SearchMatchesParams) ([]SearchMatchesRow, error)
 	SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([]SearchPlayersRow, error)
 	SearchTeams(ctx context.Context, arg SearchTeamsParams) ([]SearchTeamsRow, error)
@@ -28,6 +32,7 @@ type Querier interface {
 	UpdateMatchDetails(ctx context.Context, arg UpdateMatchDetailsParams) error
 	UpsertLeague(ctx context.Context, arg UpsertLeagueParams) error
 	UpsertMatch(ctx context.Context, arg UpsertMatchParams) error
+	UpsertMatchReturningRevision(ctx context.Context, arg UpsertMatchParams) (int64, error)
 	UpsertMatchEvent(ctx context.Context, arg UpsertMatchEventParams) error
 	UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) error
 	UpsertStanding(ctx context.Context, arg UpsertStandingParams) error

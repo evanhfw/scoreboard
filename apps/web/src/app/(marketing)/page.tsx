@@ -1,85 +1,58 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, Plus } from "lucide-react";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { HeroSection } from "@/components/landing/hero-section";
 import { StoryExperience } from "@/components/landing/story-experience";
 import { PreviewSection } from "@/components/landing/preview-section";
 import { FeaturesSection } from "@/components/landing/features-section";
+import styles from "@/components/landing/landing.module.css";
 
 export const metadata: Metadata = {
-  title: "90 Menit dalam Satu Scroll",
-  description:
-    "Live scores, 2D match tracker, analytics, AI insights, dan smart alerts untuk sepak bola Indonesia dan dunia. Chaos to clarity dalam satu layar.",
+  title: "Live football scores and match stats",
+  description: "Follow live scores, explore match stats and catch up with AI summaries. Kick-off times adjust to your time zone.",
 };
+
+const questions = [
+  ["Is Rondo free?", "You can create an account for free. Some features, including WhatsApp alerts, are reserved for VIP members."],
+  ["Can I watch live matches here?", "Rondo provides scores, stats and broadcast details. To watch a match, visit the official broadcaster in your region."],
+  ["How do I avoid spoilers?", "Turn on spoiler-free mode to hide final scores. Reveal the result when you’re ready."],
+  ["Is this a live match?", "No. The scores, replays and AI answers on this page are simulated examples."],
+];
 
 export default function MarketingHome() {
   return (
-    <div className="relative min-h-dvh overflow-x-clip">
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2px]">
-        <div
-          data-scroll-progress
-          className="h-full w-0 bg-gradient-to-r from-live via-teal-400 to-ai transition-[width] duration-75"
-        />
-      </div>
-
+    <div className={`${styles.page} relative min-h-dvh overflow-x-clip`}>
+      <div data-scroll-progress className="pointer-events-none fixed top-0 z-50 h-0.5 w-0 bg-live" />
       <LandingNav />
-
       <main>
         <HeroSection />
         <StoryExperience />
-        <PreviewSection />
         <FeaturesSection />
-
-        <section id="opensource" className="border-t border-line/70 py-16 sm:py-24">
-          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-            <div
-              data-reveal
-              className="relative space-y-6 overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface via-surface to-live/10 p-8 text-center sm:p-12"
-            >
-              <div className="inline-flex items-center gap-2 rounded-full border border-line bg-background/70 px-3 py-1 text-xs text-foreground/80">
-                <ShieldCheck className="size-3.5 text-live" />
-                <span>100% Open Source &amp; Self-Hostable</span>
-              </div>
-              <h2 className="mx-auto max-w-2xl text-2xl font-extrabold tracking-tight sm:text-4xl">
-                Siap Pantau Tim Favoritmu Tanpa Ribet?
-              </h2>
-              <p className="mx-auto max-w-xl text-sm leading-relaxed text-muted-foreground">
-                Pilih klub favoritmu sekarang untuk mendapatkan jadwal otomatis dalam WIB, AI Daily Brief, dan
-                pengalaman matchday yang bersih di desktop maupun HP.
-              </p>
-              <div className="flex flex-col items-center justify-center gap-3 pt-2 sm:flex-row">
-                <Button asChild size="lg" className="h-12 w-full rounded-2xl px-7 text-sm font-bold shadow-lg shadow-live/20 sm:w-auto">
-                  <Link href="/signup">Daftar Sekarang (Gratis)</Link>
-                </Button>
-                <Button asChild variant="outline" size="lg" className="h-12 w-full rounded-2xl px-7 text-sm font-semibold sm:w-auto">
-                  <Link href="/signin">Sudah Punya Akun? Sign In</Link>
-                </Button>
-              </div>
-            </div>
-          </div>
+        <PreviewSection />
+        <section id="faq" className="mx-auto max-w-3xl px-5 py-20">
+          <h2 className="mb-8 text-3xl font-bold tracking-tight">Frequently asked questions</h2>
+          {questions.map(([question, answer]) => (
+            <details key={question} className="group border-t border-line">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-semibold">
+                {question}<Plus size={18} className="shrink-0 text-live group-open:rotate-45" />
+              </summary>
+              <p className="pb-6 leading-relaxed text-muted-foreground">{answer}</p>
+            </details>
+          ))}
+        </section>
+        <section className="border-t border-line bg-linear-to-t from-live/10 px-5 py-20 text-center">
+          <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">Ready for kick-off?</h2>
+          <p className="my-6 text-muted-foreground">Follow your favourite teams with Rondo.</p>
+          <Link href="/signup" className="inline-flex items-center gap-3 rounded-xl bg-live px-6 py-3 font-semibold text-primary-foreground hover:bg-emerald-300">
+            Sign up free <ArrowRight size={18} />
+          </Link>
         </section>
       </main>
-
-      <footer className="border-t border-line py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-foreground/80">PitchPulse</span>
-            <span>• Open-Source Football Superapp</span>
-          </div>
-          <div className="flex items-center gap-5">
-            <a href="#top" className="transition hover:text-foreground/80">
-              Kembali ke Atas
-            </a>
-            <Link href="/signin" className="transition hover:text-foreground/80">
-              Sign In
-            </Link>
-            <Link href="/signup" className="transition hover:text-foreground/80">
-              Sign Up
-            </Link>
-          </div>
-        </div>
+      <footer className="mx-auto flex max-w-7xl flex-wrap items-center gap-6 px-5 py-8 text-sm text-muted-foreground sm:px-8">
+        <a href="#top" className="mr-auto flex items-center gap-2 font-bold text-white"><img src="/icons/rondo.svg" alt="" width="26" height="26" />Rondo</a>
+        <a href="#faq" className="hover:text-white">FAQ</a>
+        <Link href="/signin" className="hover:text-white">Sign in</Link>
       </footer>
     </div>
   );

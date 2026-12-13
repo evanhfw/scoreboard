@@ -3,7 +3,7 @@ import { SignUpForm } from "../_components/sign-up-form";
 
 export const metadata: Metadata = {
   title: "Sign Up",
-  description: "Buat akun PitchPulse gratis dan pilih tim favorit untuk matchday yang personal.",
+  description: "Create your free account and choose your favourite teams.",
 };
 
 export default function SignUpPage() {

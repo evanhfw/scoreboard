@@ -33,7 +33,7 @@ export function PlayerView({ id }: { id: string }) {
     return (
       <QueryError
         error={player.error}
-        label="Pemain tidak ditemukan"
+        label="Player not found"
         onRetry={() => void player.refetch()}
       />
     );
@@ -50,7 +50,7 @@ export function PlayerView({ id }: { id: string }) {
         href={`/teams/${encodeURIComponent(p.team_id)}`}
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="size-4" /> Kembali ke {team?.name ?? "Tim"}
+        <ArrowLeft className="size-4" /> Back to {team?.name ?? "Team"}
       </Link>
 
       <section className="rounded-2xl border border-border bg-card p-5">
@@ -94,7 +94,7 @@ export function PlayerView({ id }: { id: string }) {
             Player Analytics Radar
           </h2>
           <p className="mt-0.5 text-[10px] text-muted-foreground">
-            Skala indeks 0–100 dari statistik musim berjalan
+            Season stats on a 0–100 scale
           </p>
         </div>
 
@@ -104,14 +104,14 @@ export function PlayerView({ id }: { id: string }) {
               <span className="flex min-w-0 items-center gap-1.5 text-violet-200">
                 <Sparkles className="size-3.5 text-ai" />
                 <span className="truncate">
-                  Membandingkan dengan {compareData?.player.name ?? "memuat..."}
+                  Comparing with {compareData?.player.name ?? "loading…"}
                 </span>
               </span>
               <button
                 type="button"
                 onClick={() => setCompareId(null)}
                 className="rounded p-1 text-violet-300 hover:bg-ai/20 hover:text-white"
-                aria-label="Hentikan perbandingan"
+                aria-label="Stop comparing"
               >
                 <X className="size-3.5" />
               </button>
@@ -123,17 +123,17 @@ export function PlayerView({ id }: { id: string }) {
                 <Input
                   value={compareQuery}
                   onChange={(e) => setCompareQuery(e.target.value)}
-                  placeholder="Bandingkan dengan pemain lain..."
+                  placeholder="Compare with another player…"
                   className="bg-elevated pl-8"
                 />
               </div>
               {compareQuery.trim().length > 0 && (
                 <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
                   {search.isPending ? (
-                    <div className="px-3 py-2 text-xs text-muted-foreground">Mencari...</div>
+                    <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
                   ) : playerResults.length === 0 ? (
                     <div className="px-3 py-2 text-xs text-muted-foreground">
-                      Tidak ada pemain ditemukan.
+                      No players found.
                     </div>
                   ) : (
                     playerResults.map((r) => (
@@ -173,7 +173,7 @@ export function PlayerView({ id }: { id: string }) {
         </h2>
         {per90Entries.length === 0 ? (
           <div className="py-3 text-center text-xs text-muted-foreground">
-            Metrik per-90 belum tersedia untuk pemain ini.
+            Per-90 stats are unavailable for this player.
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -190,7 +190,7 @@ export function PlayerView({ id }: { id: string }) {
       </section>
 
       <p className="text-center text-[11px] text-muted-foreground">
-        Radar dan per-90 dihitung dari snapshot Postgres terbaru.
+        Radar and per-90 stats use the latest available data.
       </p>
     </div>
   );

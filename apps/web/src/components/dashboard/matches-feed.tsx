@@ -1,372 +1,362 @@
 "use client";
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
-import { CalendarX, ChevronRight, LayoutGrid, Pin, Star, Trophy } from "lucide-react";
-import { subscribeSSE } from "@/lib/api";
-import type { Match, MatchDetail } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  List,
+  Rows3,
+  CalendarX,
+  Star,
+  LayoutGrid,
+} from "lucide-react";
 import { useUI } from "@/stores/ui";
-import { Button } from "@/components/ui/button";
+import type { Match } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyBox, LiveDot, LoadingBlock, MatchTeamLogo, QueryError } from "./bits";
-import { MatchRow } from "./match-row";
-import { StickyPinnedBar } from "./pinned";
-import {
-  useFavorites,
-  useMatches,
-  usePinnedMatches,
-} from "./queries";
-import {
-  dateStrip,
-  displayScore,
-  formatTimeWIB,
-  parseSSEEvent,
-  parseSSEState,
-  teamName,
-  wibDateKey,
-} from "./format";
+import { useFavorites, useMatches, useMe, usePinResults } from "./queries";
+import { MatchRow, Score } from "./match-row";
+import { FollowTeams } from "./personal";
+import { dateStrip, localDateKey, teamShort } from "./format";
+import { QueryError, EmptyBox } from "./bits";
+import { competitions, toggleItem, usePreferences } from "./preferences";
+import { LastUpdate, useSnapshot } from "./match-stream";
+import { Spotlight } from "./spotlight";
 
-type Filter = "all" | "live" | "pinned" | "my-teams" | "big-match";
+const filters = ["All", "Live", "Following", "Upcoming", "Pinned", "Big matches"] as const;
+type Filter = (typeof filters)[number];
 
-function filterLabel(id: Filter, liveCount: number, pinnedCount: number): string {
-  if (id === "live") return `Live (${liveCount})`;
-  if (id === "pinned") return `Pinned (${pinnedCount})`;
-  if (id === "my-teams") return "My Teams";
-  if (id === "big-match") return "Big Match";
-  return "All";
+function groupFixtures(rows: Match[], preferred: string[]) {
+  const groups = new Map<string, Match[]>();
+  for (const row of rows) {
+    if (!groups.has(row.league_id)) groups.set(row.league_id, []);
+    groups.get(row.league_id)!.push(row);
+  }
+  return [...groups].sort(
+    ([a, x], [b, y]) =>
+      Number(preferred.includes(b)) - Number(preferred.includes(a)) ||
+      (x[0].league?.name || a).localeCompare(y[0].league?.name || b),
+  );
 }
 
 export function MatchesFeed() {
-  const queryClient = useQueryClient();
-  const today = wibDateKey();
-  const [selectedDate, setSelectedDate] = useState(today);
-  const [filter, setFilter] = useState<Filter>("all");
-  const spoilerFree = useUI((s) => s.spoilerFree);
-  const pinnedIds = useUI((s) => s.pinned);
-  const pinnedMatches = usePinnedMatches(pinnedIds);
-  const matchesQuery = useMatches(selectedDate);
-  const liveQuery = useMatches(undefined, "LIVE");
-  const favoritesQuery = useFavorites();
-  const favorites = favoritesQuery.data ?? [];
-
+  const user = useMe();
+  const [today, setToday] = useState("");
+  const [date, setDate] = useState("");
+  const [filter, setFilter] = useState<Filter>("All");
+  const [quick, setQuick] = useState<Match | null>(null);
+  const [zone, setZone] = useState("");
   useEffect(() => {
-    const applyScore = (
-      matchId: string,
-      home: number,
-      away: number,
-      minute?: string,
-      status?: Match["status"],
-    ) => {
-      queryClient.setQueriesData<Match[]>({ queryKey: ["matches"] }, (old) =>
-        old?.map((m) =>
-          m.id === matchId
-            ? {
-                ...m,
-                home_score: home,
-                away_score: away,
-                minute: minute ?? m.minute,
-                status: status ?? m.status,
-              }
-            : m,
-        ),
-      );
-      queryClient.setQueryData<MatchDetail>(["match", matchId], (old) =>
-        old
-          ? {
-              ...old,
-              match: {
-                ...old.match,
-                home_score: home,
-                away_score: away,
-                minute: minute ?? old.match.minute,
-                status: status ?? old.match.status,
-              },
-            }
-          : old,
-      );
+    const sync = () => {
+      setToday(localDateKey());
+      setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     };
-    return subscribeSSE("/api/v1/stream/matches", {
-      state: (raw) => {
-        const s = parseSSEState(raw);
-        if (s) applyScore(s.match_id, s.home_score, s.away_score, s.minute, s.status);
-      },
-      match: (raw) => {
-        const e = parseSSEEvent(raw);
-        if (e) applyScore(e.match_id, e.home_score, e.away_score, e.minute);
-      },
-    });
-  }, [queryClient]);
-
-  const liveMatches = liveQuery.data ?? [];
-  const liveCount = liveMatches.length;
-  const dates = useMemo(() => dateStrip(today), [today]);
-
-  const matches = useMemo<Match[]>(() => {
-    const base = filter === "live" ? liveMatches : matchesQuery.data ?? [];
-    if (filter === "pinned") return pinnedMatches;
-    if (filter === "my-teams") {
-      return base.filter(
-        (m) => favorites.includes(m.home_team_id) || favorites.includes(m.away_team_id),
-      );
+    sync();
+    const timer = setInterval(sync, 60000);
+    function following() {
+      if (location.hash === "#following") {
+        setFilter("Following");
+        window.scrollTo(0, 0);
+      } else setFilter((f) => (f === "Following" ? "All" : f));
     }
-    if (filter === "big-match") return base.filter((m) => m.is_big_match);
-    return [...base].sort((a, b) => a.kickoff_at.localeCompare(b.kickoff_at));
-  }, [filter, liveMatches, matchesQuery.data, pinnedMatches, favorites]);
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, { name: string; flag?: string; matches: Match[] }>();
-    for (const match of matches) {
-      const key = match.league_id;
-      const entry = map.get(key) ?? {
-        name: match.league?.name ?? key,
-        flag: match.league?.flag,
-        matches: [],
-      };
-      entry.matches.push(match);
-      map.set(key, entry);
+    function reset() {
+      setDate("");
+      setFilter("All");
+      window.scrollTo(0, 0);
     }
-    return Array.from(map.entries()).sort((a, b) => a[1].name.localeCompare(b[1].name));
-  }, [matches]);
-
-  const filters: Filter[] = ["all", "live", "pinned", "my-teams", "big-match"];
-  const showMatches = filter === "live" ? liveQuery : matchesQuery;
-  const showingEverything = filter === "all" || filter === "big-match";
-
+    following();
+    window.addEventListener("focus", sync);
+    window.addEventListener("hashchange", following);
+    window.addEventListener("rondo-following", following);
+    window.addEventListener("rondo-all", reset);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("hashchange", following);
+      window.removeEventListener("rondo-following", following);
+      window.removeEventListener("rondo-all", reset);
+    };
+  }, []);
+  const current = date || today;
+  const fixtures = useMatches(current);
+  const live = useMatches(undefined, "LIVE");
+  const favourites = useFavorites();
+  const pins = useUI((s) => s.pinned);
+  const spoiler = useUI((s) => s.spoilerFree);
+  const pinned = usePinResults(pins);
+  const settings = usePreferences();
+  const source = filter === "Live" ? live : fixtures;
+  const fallback = useSnapshot(
+    zone + ":" + current + (filter === "Live" ? ":live" : ""),
+    source.data,
+    source.dataUpdatedAt,
+  );
+  const unavailable = source.isError || source.isPaused;
+  const saved = unavailable && !source.data ? fallback : undefined;
+  const all = source.data ?? saved?.data ?? [];
+  const followed = (m: Match) =>
+    !!favourites.data?.some((id) => id === m.home_team_id || id === m.away_team_id);
+  const pinnedOnly = filter === "Pinned";
+  const rows = pinnedOnly
+    ? pinned.flatMap((p) => (p.data ? [p.data.match] : []))
+    : all.filter((m) => {
+        switch (filter) {
+          case "Live":
+            return m.status === "LIVE";
+          case "Following":
+            return followed(m);
+          case "Upcoming":
+            return m.status === "UPCOMING";
+          case "Big matches":
+            return m.is_big_match;
+          default:
+            return true;
+        }
+      });
+  const rank = (m: Match) =>
+    (followed(m) ? 100 : 0) +
+    (pins.includes(m.id) ? 50 : 0) +
+    (m.is_big_match ? 20 : 0) +
+    (m.status === "LIVE" ? 8 : m.status === "UPCOMING" ? 4 : 0);
+  const featured =
+    filter === "All" && settings.featured && !saved
+      ? rows
+          .filter((m) => m.status !== "POSTPONED" && (!spoiler || m.status !== "FINISHED") && rank(m) >= 8)
+          .sort((a, b) => rank(b) - rank(a))[0]
+      : undefined;
+  const dates = today ? dateStrip(today) : [];
+  const liveRows = live.data?.filter((m) => m.status === "LIVE") ?? [];
+  const failedPin = pinned.find((p) => p.isError || p.isPaused);
+  const failed = pinnedOnly
+    ? failedPin
+    : filter === "Following" && user.data && favourites.isError
+      ? favourites
+      : unavailable && !source.data && !saved
+        ? source
+        : null;
+  const loading = pinnedOnly
+    ? pinned.some((p) => p.isPending)
+    : !saved && (source.isPending || (filter === "Following" && favourites.isPending));
+  function choose(next: Filter) {
+    setFilter(next);
+    if (next !== "Following" && location.hash === "#following")
+      history.replaceState(null, "", location.pathname);
+  }
+  const showDate = !pinnedOnly && filter !== "Live";
   return (
     <div className="space-y-4">
-      <StickyPinnedBar />
-
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold tracking-tight">Matchday Hub</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {liveCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5">
-                <LiveDot /> {liveCount} laga live sekarang
-              </span>
-            ) : (
-              "Jadwal, skor live, dan analitik dalam satu layar."
-            )}
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {user.data?.name ? "Welcome, " + user.data.name.split(" ")[0] : "Matchday"}
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            {today &&
+              new Date(today + "T12:00").toLocaleDateString("en-GB", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}{" "}
+            · {zone.replaceAll("_", " ")}
           </p>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/live-wall">
-            <LayoutGrid /> Live Wall
-          </Link>
-        </Button>
+        <Link href="/live-wall" className="tool">
+          <LayoutGrid />
+          Live Wall
+        </Link>
       </div>
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {dates.map((d) => {
-          const active = filter === "all" && selectedDate === d.key;
-          return (
-            <button
-              key={d.key}
-              type="button"
-              onClick={() => {
-                setSelectedDate(d.key);
-                setFilter("all");
-              }}
-              className={cn(
-                "min-w-[82px] shrink-0 rounded-xl border px-3.5 py-2 text-center transition-colors",
-                active
-                  ? "border-live/50 bg-elevated text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span
-                className={cn(
-                  "block text-[10px] uppercase tracking-wider",
-                  active ? "font-semibold text-live" : "text-muted-foreground",
-                )}
+      {featured && (
+        <div className="hidden md:block">
+          <Spotlight key={featured.id} match={featured} />
+        </div>
+      )}
+      <div className="sticky top-16 z-20 space-y-2 bg-background/95 py-2 backdrop-blur">
+        <div className="flex items-center gap-2">
+          <div className="no-scrollbar flex min-w-0 flex-1 snap-x gap-1 overflow-x-auto">
+            {dates.map((d) => (
+              <button
+                key={d.key}
+                aria-pressed={showDate && d.key === current}
+                onClick={() => {
+                  setDate(d.key === today ? "" : d.key);
+                  if (!showDate) choose("All");
+                }}
+                className="min-w-[73px] flex-1 snap-start rounded-xl border border-transparent px-1 py-2 text-center text-xs text-muted-foreground hover:bg-card aria-pressed:border-live/30 aria-pressed:bg-live/10 aria-pressed:text-live"
               >
-                {d.title || d.weekday}
-              </span>
-              <span className="mt-0.5 block text-xs font-semibold tabular-nums">{d.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {filters.map((f) => {
-          const active = filter === f;
-          return (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
-                active
-                  ? "border-live bg-live font-semibold text-emerald-950"
-                  : "border-border bg-card text-foreground/80 hover:bg-elevated",
-              )}
-            >
-              {filterLabel(f, liveCount, pinnedMatches.length)}
-            </button>
-          );
-        })}
-      </div>
-
-      {liveMatches.length > 0 && filter !== "live" && (
-        <section className="rounded-2xl border border-live/30 bg-live/5 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-live">
-              <LiveDot /> Live Wall
-              <span className="text-[10px] font-normal text-muted-foreground">
-                {liveMatches.length} laga berjalan
-              </span>
-            </div>
-            <Link href="/live-wall" className="text-[11px] font-semibold text-live hover:underline">
-              Buka semua →
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {liveMatches.slice(0, 4).map((m) => (
-              <Link
-                key={m.id}
-                href={`/matches/${encodeURIComponent(m.id)}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 transition-colors hover:border-live/40"
-              >
-                <span className="flex min-w-0 items-center gap-2 text-xs">
-                  <MatchTeamLogo match={m} side="home" size={18} />
-                  <span className="max-w-16 truncate font-medium">{m.home_team?.short_name ?? "HOM"}</span>
-                </span>
-                <span className="shrink-0 text-sm font-bold tabular-nums text-live">
-                  {displayScore(spoilerFree, m, "home")}-{displayScore(spoilerFree, m, "away")}
-                </span>
-                <span className="flex min-w-0 items-center justify-end gap-2 text-xs">
-                  <span className="max-w-16 truncate font-medium">{m.away_team?.short_name ?? "AWY"}</span>
-                  <MatchTeamLogo match={m} side="away" size={18} />
-                </span>
-                <span className="shrink-0 text-[10px] tabular-nums text-live">{m.minute}</span>
-              </Link>
+                <span className="block">{d.title || d.weekday}</span>
+                <b className="mt-1 block tabular-nums">{d.label}</b>
+              </button>
             ))}
           </div>
-        </section>
-      )}
-
-      {filter === "my-teams" && favoritesQuery.isError && (
-        <div className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
-          Masuk untuk menyinkronkan tim favorit.{" "}
-          <Link href="/signin" className="font-semibold text-live hover:underline">
-            Masuk sekarang
-          </Link>
+          <label className="tool relative overflow-hidden">
+            <CalendarDays />
+            <input
+              type="date"
+              aria-label="Pick fixture date"
+              value={current}
+              onChange={(e) => {
+                setDate(e.target.value);
+                if (!showDate) choose("All");
+              }}
+              onClick={(e) => e.currentTarget.showPicker?.()}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+          </label>
+        </div>
+        {current && showDate && !dates.some((d) => d.key === current) && (
+          <p className="text-sm text-live">{current}</p>
+        )}
+        <div className="flex items-center gap-1">
+          <div className="no-scrollbar flex flex-1 gap-1 overflow-x-auto">
+            {filters.map((f) => (
+              <button
+                key={f}
+                aria-pressed={f === filter}
+                className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-elevated aria-pressed:bg-live aria-pressed:text-primary-foreground sm:text-sm"
+                onClick={() => choose(f)}
+              >
+                {f}
+                {f === "Live" && live.data ? " " + liveRows.length : f === "Pinned" ? " " + pins.length : ""}
+              </button>
+            ))}
+          </div>
+          <button
+            className="tool"
+            aria-label="Compact fixtures"
+            title={settings.compact ? "Use comfortable rows" : "Use compact rows"}
+            aria-pressed={settings.compact}
+            onClick={() => settings.change({ compact: !settings.compact })}
+          >
+            {settings.compact ? <Rows3 /> : <List />}
+          </button>
+        </div>
+      </div>
+      {filter === "All" && current === today && liveRows.length > 0 && (
+        <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto md:hidden">
+          {liveRows.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setQuick(m)}
+              className="flex shrink-0 snap-start items-center gap-2 rounded-xl border bg-card px-3 py-3 text-xs font-semibold"
+            >
+              <span className="text-live">{m.minute || "Live"}</span>
+              {teamShort(m, "home")}
+              <Score match={m} />
+              {teamShort(m, "away")}
+            </button>
+          ))}
         </div>
       )}
-
-      {showMatches.isPending ? (
-        <div className="space-y-4">
-          <Skeleton className="h-10 w-40 rounded-xl bg-elevated" />
-          <LoadingBlock rows={4} />
+      {filter === "Following" && <FollowTeams label="Manage teams" />}
+      {!pinnedOnly && unavailable && (source.data || saved) && (
+        <LastUpdate time={saved?.updated ?? source.dataUpdatedAt} retry={() => source.refetch()} />
+      )}
+      {failed && (
+        <QueryError
+          error={failed.error}
+          label={failedPin ? "Some pins could not load" : "Unable to load fixtures"}
+          onRetry={() => failed.refetch()}
+        />
+      )}
+      {loading && !failed ? (
+        <div aria-label="Loading fixtures" className="space-y-4">
+          <Skeleton className="h-44 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
         </div>
-      ) : showMatches.isError ? (
-        <QueryError error={showMatches.error} onRetry={() => void showMatches.refetch()} />
-      ) : matches.length === 0 ? (
+      ) : !rows.length && !failed ? (
         <EmptyBox
-          icon={
-            filter === "pinned" ? (
-              <Pin className="size-7" />
-            ) : filter === "my-teams" ? (
-              <Star className="size-7" />
-            ) : filter === "big-match" ? (
-              <Trophy className="size-7" />
-            ) : (
-              <CalendarX className="size-7" />
-            )
+          icon={<CalendarX />}
+          title={
+            filter === "Following" && !favourites.data?.length
+              ? "Follow your first team"
+              : pinnedOnly
+                ? "No pinned matches"
+                : filter === "Live"
+                  ? "No live matches right now"
+                  : filter === "All"
+                    ? "No matches scheduled for this day"
+                    : "No matching fixtures"
           }
-          title="Tidak ada pertandingan di filter ini"
           description={
-            filter === "my-teams"
-              ? "Follow klub terlebih dahulu agar jadwal mereka muncul di sini."
-              : filter === "pinned"
-                ? "Pin laga dari jadwal agar muncul di Sticky Pinned Bar dan Live Wall."
-                : "Coba ganti tanggal atau lihat seluruh laga hari ini."
+            pinnedOnly
+              ? "Pin a fixture to bring it here and into Live Wall."
+              : filter === "Following"
+                ? "Follow a team to see their fixtures here."
+                : "Choose another day or view the full schedule."
           }
           action={
-            <Button variant="outline" size="sm" onClick={() => setFilter("all")}>
-              Lihat Semua Jadwal
-            </Button>
+            <button
+              className="tool"
+              onClick={() => {
+                setDate("");
+                choose("All");
+              }}
+            >
+              Today’s fixtures
+            </button>
           }
         />
       ) : (
-        <div className="space-y-4">
-          {grouped.map(([leagueId, group]) => (
-            <section
-              key={leagueId}
-              className="overflow-hidden rounded-2xl border border-border bg-card"
-            >
-              <div className="flex items-center justify-between border-b border-border bg-elevated/40 px-4 py-3">
-                <Link
-                  href={`/leagues/${encodeURIComponent(leagueId)}`}
-                  className="flex items-center gap-2 text-left transition-colors hover:text-live"
+        groupFixtures(rows, settings.leagues).map(([id, group]) => {
+          const closed = settings.collapsed.includes(id);
+          return (
+            <section key={id} className="overflow-hidden rounded-2xl border bg-card">
+              <div className="flex items-center justify-between gap-1 border-b bg-elevated/55 px-2 py-2 sm:px-4">
+                <button
+                  className="flex min-w-0 items-center gap-2 py-1.5 text-sm font-semibold"
+                  aria-expanded={!closed}
+                  onClick={() => settings.change({ collapsed: toggleItem(settings.collapsed, id) })}
                 >
-                  <span className="text-base">{group.flag ?? "🏳️"}</span>
-                  <span className="text-xs font-semibold tracking-tight">{group.name}</span>
-                  <span className="text-[11px] text-muted-foreground">
-                    • {group.matches.length} laga
-                  </span>
-                </Link>
-                <Link
-                  href={`/leagues/${encodeURIComponent(leagueId)}`}
-                  className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  <ChevronDown size={16} className={cn("shrink-0 transition", closed && "-rotate-90")} />
+                  {group[0].league?.logo_url ? (
+                    <img alt="" className="size-5" src={group[0].league.logo_url} />
+                  ) : (
+                    <span>{group[0].league?.flag || competitions.find((l) => l.id === id)?.flag}</span>
+                  )}
+                  <span className="truncate">{group[0].league?.name || id}</span>
+                  <span className="text-xs text-muted-foreground">{group.length}</span>
+                </button>
+                <button
+                  aria-label={"Prioritise " + id}
+                  aria-pressed={settings.leagues.includes(id)}
+                  className="mr-auto p-2 text-muted-foreground aria-pressed:text-live"
+                  onClick={() => settings.change({ leagues: toggleItem(settings.leagues, id) })}
                 >
-                  Klasemen <ChevronRight className="size-3.5" />
+                  <Star size={14} fill={settings.leagues.includes(id) ? "currentColor" : "none"} />
+                </button>
+                <Link
+                  href={"/leagues/" + encodeURIComponent(id)}
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-live"
+                >
+                  Standings
+                  <ChevronRight size={14} />
                 </Link>
               </div>
-              <div className="divide-y divide-border/70">
-                {group.matches.map((m) => (
-                  <MatchRow key={m.id} match={m} />
-                ))}
-              </div>
+              {!closed && (
+                <div className="divide-y">
+                  {group.map((m) => (
+                    <MatchRow key={m.id} match={m} preview={() => setQuick(m)} />
+                  ))}
+                </div>
+              )}
             </section>
-          ))}
-
-          {showingEverything && spoilerFree && (
-            <p className="text-center text-[11px] text-muted-foreground">
-              Spoiler-Free aktif — skor laga selesai disembunyikan. Tekan{" "}
-              <kbd className="rounded border border-border px-1">S</kbd> untuk mematikan.
-            </p>
-          )}
-        </div>
+          );
+        })
       )}
-
-      {filter === "all" && (
-        <div className="grid gap-2 sm:grid-cols-3">
-          {(matchesQuery.data ?? [])
-            .filter((m) => m.status !== "FINISHED")
-            .slice(0, 3)
-            .map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground"
-              >
-                <span className="truncate">
-                  {teamName(m, "home")} vs {teamName(m, "away")}
-                </span>
-                <a
-                  href={`/api/v1/matches/${encodeURIComponent(m.id)}/ics`}
-                  className="ml-2 shrink-0 font-semibold text-live hover:underline"
-                >
-                  .ics
-                </a>
-              </div>
-            ))}
-        </div>
-      )}
-
-      {filter === "live" && liveMatches.length > 0 && (
-        <p className="text-center text-[11px] text-muted-foreground">
-          {liveMatches
-            .slice(0, 2)
-            .map((m) => `${teamName(m, "home")} ${displayScore(spoilerFree, m, "home")}-${displayScore(spoilerFree, m, "away")} ${teamName(m, "away")}`)
-            .join(" • ")}{" "}
-          — diperbarui {formatTimeWIB(new Date().toISOString())} WIB
-        </p>
-      )}
+      <Dialog
+        open={!!quick}
+        onOpenChange={(open) => {
+          if (!open) setQuick(null);
+        }}
+      >
+        <DialogContent className="dashboard max-h-[85dvh] overflow-y-auto pt-10 max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-lg">
+          <DialogTitle className="sr-only">Match preview</DialogTitle>
+          <DialogDescription className="sr-only">Score and match actions</DialogDescription>
+          {quick && <Spotlight match={quick} quick />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -11,18 +11,14 @@ import { LeadersChart } from "./charts";
 import { useLeaders, useStandings } from "./queries";
 import type { PlayerStat } from "@/lib/types";
 
-const LEAGUES = [
-  { id: "eng.1", label: "Premier League", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿" },
-  { id: "idn.1", label: "Liga Super Indonesia", flag: "🇮🇩" },
-];
+import { competitions as LEAGUES } from "./preferences";
 
 export function LeagueView({ id }: { id: string }) {
   const standings = useStandings(id);
   const leaders = useLeaders(id);
   const [tab, setTab] = useState<"standings" | "scorers" | "assists">("standings");
 
-  const leagueName =
-    standings.data?.league?.name ?? LEAGUES.find((l) => l.id === id)?.label ?? id;
+  const leagueName = standings.data?.league?.name ?? LEAGUES.find((l) => l.id === id)?.label ?? id;
 
   return (
     <div className="space-y-4">
@@ -32,10 +28,10 @@ export function LeagueView({ id }: { id: string }) {
             <Trophy className="size-5 text-live" /> Leagues & Leaders
           </h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {leagueName} • Musim {standings.data?.season ?? "2026/27"}
+            {leagueName} {standings.data?.season && " · " + standings.data.season}
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex max-w-full flex-wrap gap-1.5">
           {LEAGUES.map((l) => (
             <Link
               key={l.id}
@@ -77,7 +73,7 @@ export function LeagueView({ id }: { id: string }) {
         ) : standings.isError ? (
           <QueryError
             error={standings.error}
-            label="Klasemen tidak tersedia"
+            label="Standings unavailable"
             onRetry={() => void standings.refetch()}
           />
         ) : (
@@ -87,7 +83,7 @@ export function LeagueView({ id }: { id: string }) {
                 <thead className="border-b border-border bg-elevated/60 text-[11px] text-muted-foreground">
                   <tr>
                     <th className="py-2.5 pl-4 pr-2">#</th>
-                    <th className="px-2 py-2.5">Tim</th>
+                    <th className="px-2 py-2.5">Team</th>
                     <th className="px-2 py-2.5 text-center">P</th>
                     <th className="px-2 py-2.5 text-center">W</th>
                     <th className="px-2 py-2.5 text-center">D</th>
@@ -154,13 +150,13 @@ export function LeagueView({ id }: { id: string }) {
       ) : leaders.isError ? (
         <QueryError
           error={leaders.error}
-          label="Leaderboard tidak tersedia"
+          label="Leaderboard unavailable"
           onRetry={() => void leaders.refetch()}
         />
       ) : (
         <LeadersPanel
           rows={(tab === "scorers" ? leaders.data?.scorers : leaders.data?.assists) ?? []}
-          unit={tab === "scorers" ? "Gol" : "Assist"}
+          unit={tab === "scorers" ? "Goals" : "Assist"}
         />
       )}
     </div>
@@ -172,8 +168,8 @@ function LeadersPanel({ rows, unit }: { rows: PlayerStat[]; unit: string }) {
     return (
       <EmptyBox
         icon={<Trophy className="size-6" />}
-        title={`Belum ada data ${unit.toLowerCase()}`}
-        description="Leaderboard akan terisi setelah pertandingan liga berjalan."
+        title={`No data for ${unit.toLowerCase()}`}
+        description="Rankings will appear once the season starts."
       />
     );
   }

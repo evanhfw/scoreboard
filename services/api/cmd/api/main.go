@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
 
 	"github.com/pitchpulse/api/internal/ai"
 	"github.com/pitchpulse/api/internal/alerts"
@@ -21,7 +22,6 @@ import (
 	"github.com/pitchpulse/api/internal/platform/db"
 	"github.com/pitchpulse/api/internal/platform/db/alertsdb"
 	"github.com/pitchpulse/api/internal/platform/eventbus"
-	"github.com/pitchpulse/api/internal/platform/httpx"
 	"github.com/pitchpulse/api/internal/platform/logger"
 	"github.com/pitchpulse/api/internal/platform/redis"
 	"github.com/pitchpulse/api/internal/realtime"
@@ -44,26 +44,50 @@ func main() {
 
 	rdb, err := redis.NewClient(ctx, cfg.RedisAddr)
 	if err != nil {
-		log.Error("redis_unavailable", "err", err)
-		os.Exit(1)
+		log.Warn("redis_unavailable_starting_degraded", "err", err)
+		rdb = nil
+	} else {
+		defer func() { _ = rdb.Close() }()
 	}
-	defer func() { _ = rdb.Close() }()
 
+	reg := eventbus.NewOpsStats()
 	bus := eventbus.New(256)
+	bus.SetOnDrop(reg.IncDroppedSSE)
+	var publisher ingestion.Publisher = bus
+	if rdb != nil {
+		bridge := eventbus.NewRedisBridge(rdb, bus, "", uuid.NewString(), log)
+		go func() {
+			if err := bridge.Run(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("eventbus_redis_bridge_stopped", "err", err)
+			}
+		}()
+		publisher = bridge
+	}
+
 	sessions := auth.NewSessions(pool, rdb)
 
 	// Background consumers: SSE fan-out, VIP WA alerts, adaptive ESPN ingestion.
 	hub := realtime.NewHub(bus)
+	hub.SetOnDrop(reg.IncDroppedSSE)
 	go hub.Run(ctx)
 
 	waha := alerts.NewWAHAClient(cfg.WAHABaseURL, cfg.WAHAAPIKey, cfg.WAHASession, nil)
 	alertEngine := alerts.NewEngine(alertsdb.New(pool), bus, waha, alerts.NewRedisDeduper(rdb), log)
+	alertEngine.SetMetrics(reg)
 	go alertEngine.Run(ctx)
 
-	poller, err := ingestion.NewPoller(cfg, pool, bus, log)
+	poller, err := ingestion.NewPoller(cfg, pool, publisher, log)
 	if err != nil {
 		log.Warn("ingestion_disabled", "err", err)
 	} else {
+		poller.SetMetrics(reg)
+		poller.SetTxCommitHook(alertEngine.EnqueueForMatchTx)
+		if rdb != nil {
+			poller.SetLeaderElector(ingestion.NewRedisLeaderLock(rdb, uuid.NewString(), 45*time.Second))
+			poller.SetMatchInvalidator(func(invCtx context.Context, matchID string) {
+				matches.InvalidateMatchDetail(invCtx, rdb, matchID)
+			})
+		}
 		go poller.Run(ctx)
 	}
 
@@ -72,21 +96,21 @@ func main() {
 	r.Use(middleware.Recoverer)
 	r.Use(logger.Middleware(log))
 
-	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		pgStatus := "down"
-		if pool.Ping(r.Context()) == nil {
-			pgStatus = "ok"
-		}
-		redisStatus := "down"
-		if rdb.Ping(r.Context()).Err() == nil {
-			redisStatus = "ok"
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"status":   "ok",
-			"postgres": pgStatus,
-			"redis":    redisStatus,
-		})
-	})
+	readiness := &readinessChecker{
+		pingPostgres: func(checkCtx context.Context) error {
+			return pool.Ping(checkCtx)
+		},
+		pingRedis: func(checkCtx context.Context) error {
+			if rdb == nil {
+				return context.DeadlineExceeded
+			}
+			return rdb.Ping(checkCtx).Err()
+		},
+	}
+
+	r.Get("/healthz", livenessHandler)
+	r.Get("/readyz", readiness.ServeHTTP)
+	r.Get("/metrics", reg.Handler())
 
 	r.Group(func(api chi.Router) {
 		// Attaches the session user for auth-aware endpoints (users, alerts, AI).

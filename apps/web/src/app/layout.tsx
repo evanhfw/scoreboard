@@ -11,14 +11,15 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "PitchPulse — Football Superapp",
-    template: "%s • PitchPulse",
+    default: "Rondo — Football scores and stats",
+    template: "%s • Rondo",
   },
   description:
-    "Live scores, 2D match tracker, analytics, AI insights, dan smart alerts untuk sepak bola Indonesia dan dunia.",
+    "Track live scores, fixtures, stats and AI match summaries.",
   manifest: "/manifest.json",
-  applicationName: "PitchPulse",
-  appleWebApp: { capable: true, title: "PitchPulse", statusBarStyle: "black-translucent" },
+  icons: { apple: "/icons/icon-180.png" },
+  applicationName: "Rondo",
+  appleWebApp: { capable: true, title: "Rondo", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
@@ -30,7 +31,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`dark ${inter.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`dark ${inter.variable}`} suppressHydrationWarning>
       <body className="min-h-dvh bg-background text-foreground antialiased">
         <Providers>{children}</Providers>
       </body>

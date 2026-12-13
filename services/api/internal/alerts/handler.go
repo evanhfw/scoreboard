@@ -284,7 +284,7 @@ func (h *handler) sendTest(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_input", err.Error())
 		return
 	}
-	if err := h.waha.SendText(r.Context(), phone, "[PitchPulse] Tes alert WhatsApp berhasil."); err != nil {
+	if err := h.waha.SendText(r.Context(), phone, "[Rondo] WhatsApp alerts are working."); err != nil {
 		h.log.Warn("waha_test_send_failed", "err", err)
 	}
 	w.WriteHeader(http.StatusAccepted)

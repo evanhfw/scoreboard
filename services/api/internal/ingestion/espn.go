@@ -455,14 +455,16 @@ func classifyEvent(ev espnKeyEvent) string {
 	}
 	text := strings.ToLower(ev.Type.Text + " " + ev.Text)
 	switch {
+	case strings.Contains(text, "var review"), strings.Contains(text, "var decision"):
+		return "var"
+	case strings.Contains(text, "red card"), strings.Contains(text, "second yellow"):
+		return "red"
 	case strings.Contains(text, "yellow"):
 		return "yellow"
-	case strings.Contains(text, "red card"):
-		return "red"
 	case strings.Contains(text, "substitution"):
 		return "sub"
 	case strings.Contains(text, "penalty"):
-		return "goal"
+		return "penalty"
 	case strings.Contains(text, "shot"), strings.Contains(text, "attempt"):
 		return "shot"
 	}

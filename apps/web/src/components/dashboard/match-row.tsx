@@ -1,181 +1,157 @@
 "use client";
-
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, Pin, PinOff } from "lucide-react";
+import { Pin, PinOff, Ellipsis, CalendarPlus, ArrowUpRight, EyeOff } from "lucide-react";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import type { Match } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { useUI } from "@/stores/ui";
+import { cn } from "@/lib/utils";
+import { asStats, scoreVisible, statusLabel, teamName, teamShort } from "./format";
 import { usePinToggle } from "./queries";
-import {
-  displayScore,
-  formatTimeWIB,
-  scoreVisible,
-  teamName,
-} from "./format";
-import { LiveDot, MatchTeamLogo } from "./bits";
+import { usePreferences } from "./preferences";
+import { MatchTeamLogo } from "./bits";
+import { useGoalFlash } from "./live-tracker";
 
-export function MatchRow({ match, dense = false }: { match: Match; dense?: boolean }) {
-  const spoilerFree = useUI((s) => s.spoilerFree);
-  const pinned = useUI((s) => s.pinned.includes(match.id));
-  const togglePin = usePinToggle();
-  const isLive = match.status === "LIVE";
-  const broadcast = match.broadcast_label ?? match.league?.broadcast_label;
-
+export function Score({ match: m }: { match: Match }) {
+  const hide = useUI((s) => s.spoilerFree);
+  if (!scoreVisible(hide, m)) return <EyeOff size={16} aria-label="Score hidden" />;
+  if (m.status === "UPCOMING" || m.status === "POSTPONED")
+    return <span className="text-sm font-medium text-muted-foreground">vs</span>;
   return (
-    <div
-      className={cn(
-        "group flex items-center gap-2 px-3 transition-colors hover:bg-elevated/45 sm:gap-3 sm:px-4",
-        dense ? "py-2" : "py-3",
-      )}
-    >
-      <Link
-        href={`/matches/${encodeURIComponent(match.id)}`}
-        className="w-14 shrink-0 text-left sm:w-[72px]"
-      >
-        {isLive ? (
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tabular-nums text-live">
-            <LiveDot /> {match.minute || "LIVE"}
-          </span>
-        ) : match.status === "FINISHED" ? (
-          <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">FT</span>
-        ) : match.status === "POSTPONED" ? (
-          <span className="text-[11px] font-semibold text-muted-foreground">Tunda</span>
-        ) : (
-          <>
-            <span className="block text-xs font-semibold tabular-nums">
-              {formatTimeWIB(match.kickoff_at)}
-            </span>
-            <span className="block text-[10px] text-muted-foreground">WIB</span>
-          </>
-        )}
-        {match.is_big_match && (
-          <span className="mt-1 inline-block rounded border border-amber-500/25 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-400">
-            BIG
-          </span>
-        )}
-      </Link>
-
-      <Link
-        href={`/matches/${encodeURIComponent(match.id)}`}
-        className="min-w-0 flex-1 space-y-1.5 text-left"
-      >
-        {(["home", "away"] as const).map((side) => (
-          <div key={side} className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <MatchTeamLogo match={match} side={side} size={20} />
-              <span className="truncate text-xs font-medium text-foreground sm:text-sm">
-                {teamName(match, side)}
-              </span>
-            </div>
-            <span
-              className={cn(
-                "text-sm font-bold tabular-nums",
-                isLive ? "text-live" : "text-foreground",
-              )}
-            >
-              {match.status !== "UPCOMING" && scoreVisible(spoilerFree, match)
-                ? displayScore(spoilerFree, match, side)
-                : "–"}
-            </span>
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] text-muted-foreground">
-          {broadcast && (
-            <span className="inline-flex items-center gap-1 rounded border border-border/80 bg-background/80 px-1.5 py-0.5 text-muted-foreground">
-              📺 {broadcast}
-            </span>
-          )}
-          {spoilerFree && match.status === "FINISHED" && (
-            <span className="text-amber-400/90">Spoiler-Free</span>
-          )}
-        </div>
-      </Link>
-
-      <div className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1">
-        <button
-          type="button"
-          onClick={() => togglePin(match.id)}
-          className={cn(
-            "rounded-lg p-2 transition-colors",
-            pinned
-              ? "bg-live/15 text-live"
-              : "text-muted-foreground hover:bg-elevated hover:text-foreground",
-          )}
-          title={pinned ? "Lepas Pin" : "Pin Match"}
-          aria-label={pinned ? "Lepas pin" : "Pin match"}
-          aria-pressed={pinned}
-        >
-          {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-        </button>
-        <a
-          href={`/api/v1/matches/${encodeURIComponent(match.id)}/ics`}
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-elevated hover:text-foreground"
-          title="Export .ics"
-          aria-label={`Export ${teamName(match, "home")} vs ${teamName(match, "away")} ke kalender`}
-        >
-          <CalendarPlus className="size-4" />
-        </a>
-      </div>
-    </div>
+    <span className="whitespace-nowrap tabular-nums">
+      {m.home_score} <span className="opacity-50">–</span> {m.away_score}
+    </span>
   );
 }
 
-export function MatchMini({
-  match,
-  onRemove,
-}: {
-  match: Match;
-  onRemove?: () => void;
-}) {
-  const spoilerFree = useUI((s) => s.spoilerFree);
-  const isLive = match.status === "LIVE";
+export function PinButton({ id }: { id: string }) {
+  const pinned = useUI((s) => s.pinned.includes(id));
+  const toggle = usePinToggle();
   return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-2 rounded-xl border bg-elevated/90 px-2.5 py-1.5",
-        isLive ? "border-live/40" : "border-border",
-      )}
+    <button
+      className="rounded-lg p-2 text-muted-foreground hover:bg-elevated aria-pressed:text-live"
+      title={pinned ? "Unpin" : "Pin match"}
+      aria-label={pinned ? "Unpin" : "Pin match"}
+      aria-pressed={pinned}
+      onClick={() => toggle(id)}
     >
-      <Link
-        href={`/matches/${encodeURIComponent(match.id)}`}
-        className="flex items-center gap-2 text-left"
+      {pinned ? <PinOff size={17} /> : <Pin size={17} />}
+    </button>
+  );
+}
+
+export function MatchRow({ match: m, preview }: { match: Match; preview: () => void }) {
+  const compact = usePreferences((s) => s.compact);
+  const spoiler = useUI((s) => s.spoilerFree);
+  const flash = useGoalFlash(m);
+  const live = m.status === "LIVE";
+  const toggle = usePinToggle();
+  const hold = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hold.current), []);
+  const start = useRef([0, 0]);
+  const fired = useRef(false);
+  const stop = () => clearTimeout(hold.current);
+  const href = "/matches/" + encodeURIComponent(m.id);
+  const totals = asStats(m).find((row) => /red.?cards?/i.test(row.label));
+  const cards = { home: totals?.home ?? m.home_red_cards, away: totals?.away ?? m.away_red_cards };
+  const [open, setOpen] = useState(false);
+  const team = (side: "away" | "home") => (
+    <span className={cn("flex min-w-0 items-center gap-1 sm:gap-2.5", side === "home" && "flex-row-reverse")}>
+      <span
+        className={cn(
+          "shrink-0",
+          !m[side === "home" ? "home_team" : "away_team"]?.logo_url && "hidden sm:inline",
+        )}
       >
-        {isLive && <LiveDot />}
-        <span className="text-[11px] font-semibold text-foreground">
-          {match.home_team?.short_name ?? "HOM"}
-        </span>
-        <span
-          className={cn(
-            "text-xs font-bold tabular-nums",
-            isLive ? "text-live" : "text-foreground",
-          )}
-        >
-          {scoreVisible(spoilerFree, match) && match.status !== "UPCOMING"
-            ? `${displayScore(spoilerFree, match, "home")}-${displayScore(spoilerFree, match, "away")}`
-            : "vs"}
-        </span>
-        <span className="text-[11px] font-semibold text-foreground">
-          {match.away_team?.short_name ?? "AWY"}
-        </span>
-        <span
-          className={cn(
-            "text-[10px] tabular-nums",
-            isLive ? "font-semibold text-live" : "text-muted-foreground",
-          )}
-        >
-          {isLive ? match.minute : formatTimeWIB(match.kickoff_at)}
-        </span>
-      </Link>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="p-0.5 text-muted-foreground hover:text-foreground"
-          aria-label="Lepas pin"
-        >
-          <PinOff className="size-3" />
-        </button>
+        <MatchTeamLogo match={m} side={side} size={compact ? 19 : 24} />
+      </span>
+      {scoreVisible(spoiler, m) && !!cards?.[side] && (
+        <span title={cards[side] + " red cards"} className="h-3 w-2 shrink-0 rounded-[1px] bg-red-500" />
       )}
+      <span className="hidden truncate sm:inline">{teamName(m, side)}</span>
+      <span className="truncate text-xs sm:hidden">{teamShort(m, side)}</span>
+    </span>
+  );
+  return (
+    <div className={cn("flex items-center px-1 hover:bg-elevated/60 sm:px-3", flash && "event-flash")}>
+      <Link
+        href={href}
+        className={cn(
+          "grid min-w-0 flex-1 touch-pan-y select-none [-webkit-touch-callout:none] grid-cols-[40px_1fr_auto_1fr] items-center gap-1 text-sm font-medium sm:grid-cols-[72px_1fr_auto_1fr] sm:gap-3",
+          compact ? "py-3" : "py-4 sm:py-5",
+        )}
+        onPointerDown={(e) => {
+          stop();
+          fired.current = false;
+          if (e.pointerType === "touch") {
+            start.current = [e.clientX, e.clientY];
+            hold.current = window.setTimeout(() => {
+              fired.current = true;
+              toggle(m.id);
+            }, 550);
+          }
+        }}
+        onPointerMove={(e) => {
+          if (Math.hypot(e.clientX - start.current[0], e.clientY - start.current[1]) > 10) stop();
+        }}
+        onPointerCancel={stop}
+        onPointerUp={stop}
+        onPointerLeave={stop}
+        onContextMenu={(e) => {
+          if (fired.current) e.preventDefault();
+        }}
+        onClick={(e) => {
+          if (fired.current) {
+            e.preventDefault();
+            fired.current = false;
+          } else if (window.innerWidth < 768 && !e.metaKey && !e.ctrlKey) {
+            e.preventDefault();
+            preview();
+          }
+        }}
+      >
+        <span className={cn("text-xs tabular-nums text-muted-foreground", live && "font-bold text-live")}>
+          {m.status === "POSTPONED" ? "PPD" : statusLabel(m)}
+        </span>
+        {team("home")}
+        <span
+          className={cn(
+            "flex w-12 justify-center rounded-lg bg-background/60 py-1 text-sm font-bold sm:w-20 sm:text-base",
+            live && "bg-live/10 text-live",
+          )}
+        >
+          <Score match={m} />
+        </span>
+        {team("away")}
+      </Link>
+      <div className="flex items-center sm:ml-3">
+        <PinButton id={m.id} />
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger
+            aria-label="Match options"
+            className="rounded-lg px-1 py-2 text-muted-foreground hover:bg-elevated sm:p-2"
+          >
+            <Ellipsis size={16} />
+          </PopoverTrigger>
+          <PopoverContent className="grid w-52 gap-3 p-4 text-sm" align="end">
+            <button
+              onClick={() => {
+                setOpen(false);
+                preview();
+              }}
+              className="flex items-center gap-2"
+            >
+              <ArrowUpRight size={15} />
+              Quick view
+            </button>
+            <a className="flex items-center gap-2" href={"/api/v1" + href + "/ics"}>
+              <CalendarPlus size={15} />
+              Add to calendar
+            </a>
+            {m.broadcast_label && <span className="text-xs text-muted-foreground">{m.broadcast_label}</span>}
+          </PopoverContent>
+        </Popover>
+      </div>
     </div>
   );
 }

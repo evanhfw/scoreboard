@@ -1,446 +1,348 @@
 "use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  CalendarPlus,
-  ChevronRight,
-  MapPin,
-  Pin,
-  PinOff,
-  PlayCircle,
-  Sparkles,
-  Tv,
-  UserRound,
-  Users,
-} from "lucide-react";
-import { subscribeSSE } from "@/lib/api";
-import type { MatchDetail } from "@/lib/types";
+import { ArrowLeft, CalendarPlus, ChevronRight, PlayCircle, Sparkles, Users } from "lucide-react";
+import type { MatchDetail, MatchEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useUI } from "@/stores/ui";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EmptyBox, FormBadges, LiveDot, MatchTeamLogo, QueryError, TeamLogo } from "./bits";
-import { MomentumChart } from "./charts";
+import { EmptyBox, FormBadges, LoadingBlock, QueryError, TeamLogo } from "./bits";
 import { AiSlot } from "./ai-slot";
-import { LiveTracker, ScorePulse } from "./live-tracker";
-import { useMatch, usePinToggle, useTeam } from "./queries";
+import { LiveTracker, MomentumStrip } from "./live-tracker";
+import { useMatch, useTeam, usePlayer } from "./queries";
 import {
   asLineups,
   asMomentum,
   asStats,
   eventIcon,
-  formatDateShortWIB,
-  formatDayMonthWIB,
-  formatTimeWIB,
-  momentumFromEvents,
-  parseSSEEvent,
-  parseSSEState,
+  eventLabel,
+  matchEvents,
   teamName,
+  teamShort,
+  statusLabel,
+  formatDayMonth,
+  type LineupPlayer,
 } from "./format";
+import { Scoreboard } from "./spotlight";
+import { Score, PinButton } from "./match-row";
+import { useSnapshot, LastUpdate } from "./match-stream";
 
-const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "lineups", label: "Lineups" },
-  { id: "stats", label: "Stats" },
-  { id: "h2h", label: "H2H & Form" },
-  { id: "highlights", label: "Highlights" },
-];
-
+const tabs = ["Overview", "Lineups", "Stats", "Timeline", "H2H", "Highlights"];
 export function MatchDetailView({ id }: { id: string }) {
-  const { data: detail, isPending, isError, error, refetch } = useMatch(id);
-  const queryClient = useQueryClient();
-  const [tab, setTab] = useState("overview");
-  const [flash, setFlash] = useState(false);
-  const [goalBadge, setGoalBadge] = useState<{ player: string; minute: string } | null>(null);
-  const lastScore = useRef<string | null>(null);
-  const pinned = useUI((s) => s.pinned.includes(id));
-  const spoilerFree = useUI((s) => s.spoilerFree);
-  const togglePin = usePinToggle();
-
-  useEffect(() => {
-    return subscribeSSE(`/api/v1/stream/matches?ids=${encodeURIComponent(id)}`, {
-      state: (raw) => {
-        const state = parseSSEState(raw);
-        if (!state || state.match_id !== id) return;
-        queryClient.setQueryData<MatchDetail>(["match", id], (old) =>
-          old
-            ? {
-                ...old,
-                match: {
-                  ...old.match,
-                  home_score: state.home_score,
-                  away_score: state.away_score,
-                  minute: state.minute ?? old.match.minute,
-                  status: state.status ?? old.match.status,
-                },
-              }
-            : old,
-        );
-      },
-      match: (raw) => {
-        const event = parseSSEEvent(raw);
-        if (!event || event.match_id !== id) return;
-        queryClient.setQueryData<MatchDetail>(["match", id], (old) => {
-          if (!old) return old;
-          const match = {
-            ...old.match,
-            home_score: event.home_score,
-            away_score: event.away_score,
-            minute: event.minute ?? old.match.minute,
-          };
-          if (!event.event_type) return { ...old, match };
-          const eventId = event.event_id ?? `${event.minute ?? ""}-${event.event_type}-${event.player_name ?? ""}`;
-          const exists = old.events.some((e) => e.id === eventId);
-          return {
-            match,
-            events: exists
-              ? old.events
-              : [
-                  ...old.events,
-                  {
-                    id: eventId,
-                    match_id: id,
-                    minute: event.minute ?? "",
-                    event_type: event.event_type,
-                    side: event.side ?? "home",
-                    player_id: "",
-                    player_name: event.player_name ?? "",
-                    detail: event.detail ?? "",
-                  },
-                ],
-          };
-        });
-      },
-    });
-  }, [id, queryClient]);
-
-  useEffect(() => {
-    if (!detail) return;
-    const key = `${detail.match.home_score}-${detail.match.away_score}`;
-    if (lastScore.current === null) {
-      lastScore.current = key;
-      return;
-    }
-    if (lastScore.current !== key) {
-      lastScore.current = key;
-      const latestGoal = [...detail.events]
-        .reverse()
-        .find((e) => e.event_type === "goal" || e.event_type === "penalty" || e.event_type === "own_goal");
-      setGoalBadge({
-        player: latestGoal?.player_name || "Skor berubah",
-        minute: latestGoal?.minute || detail.match.minute || "",
-      });
-      setFlash(true);
-      const t1 = window.setTimeout(() => setFlash(false), 2600);
-      const t2 = window.setTimeout(() => setGoalBadge(null), 8000);
-      return () => {
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-      };
-    }
-  }, [detail]);
-
-  if (isPending) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-40 bg-elevated" />
-        <Skeleton className="h-48 rounded-2xl bg-elevated" />
-        <Skeleton className="h-9 w-full rounded-xl bg-elevated" />
-        <Skeleton className="h-64 rounded-2xl bg-elevated" />
-      </div>
+  const query = useMatch(id);
+  const saved = useSnapshot("detail:" + id, query.data, query.dataUpdatedAt);
+  const failed = query.isError || query.isPaused;
+  const detail = query.data ?? (failed ? saved?.data : undefined);
+  if (!detail)
+    return failed ? (
+      <QueryError label="Unable to load match" error={query.error} onRetry={() => query.refetch()} />
+    ) : (
+      <LoadingBlock rows={5} />
     );
-  }
-
-  if (isError || !detail) {
-    return <QueryError error={error} label="Detail match tidak ditemukan" onRetry={() => void refetch()} />;
-  }
-
-  const { match, events } = detail;
-  const isLive = match.status === "LIVE";
-  const isFinished = match.status === "FINISHED";
-  const leagueHref = `/leagues/${encodeURIComponent(match.league_id)}`;
-  const broadcast = match.broadcast_label ?? match.league?.broadcast_label;
-  const scoreText =
-    match.status === "UPCOMING"
-      ? "VS"
-      : spoilerFree && isFinished
-        ? "•• - ••"
-        : `${match.home_score} - ${match.away_score}`;
-
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href="/matches"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" /> Kembali ke Jadwal
+      {failed && <LastUpdate time={query.dataUpdatedAt || saved!.updated} retry={() => query.refetch()} />}
+      <MatchContent key={id} detail={detail} />
+    </div>
+  );
+}
+
+function MatchContent({ detail }: { detail: MatchDetail }) {
+  const { match: m } = detail;
+  const [tab, setTab] = useState("Overview");
+  const [mini, setMini] = useState(false);
+  const [minute, setMinute] = useState("");
+  const header = useRef<HTMLElement>(null);
+  const spoiler = useUI((s) => s.spoilerFree);
+  const toggle = useUI((s) => s.toggleSpoiler);
+  const open = useUI((s) => s.openCommand);
+  const hidden = spoiler && m.status === "FINISHED";
+  const events = matchEvents(detail.events);
+  const scorers = events.filter((e) => ["goal", "own_goal"].includes(e.event_type));
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("tab") === "h2h") setTab("H2H");
+    const observer = new IntersectionObserver(([e]) => setMini(e.boundingClientRect.bottom <= 64), {
+      rootMargin: "-64px 0px 0px",
+    });
+    if (header.current) observer.observe(header.current);
+    return () => observer.disconnect();
+  }, []);
+  function explore(label: string) {
+    setMinute(label);
+    document.getElementById("match-timeline")?.scrollIntoView({ block: "start" });
+  }
+  return (
+    <>
+      <div className="flex justify-between text-sm text-muted-foreground">
+        <Link className="flex items-center gap-2 hover:text-live" href="/matches">
+          <ArrowLeft size={15} /> Fixtures
         </Link>
-        <Link href={leagueHref} className="text-xs text-muted-foreground hover:text-foreground">
-          {match.league?.flag} {match.league?.name ?? match.league_id}
+        <Link href={"/leagues/" + encodeURIComponent(m.league_id)} className="hover:text-live">
+          {m.league?.name || m.league_id} ↗
         </Link>
       </div>
-
-      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-5">
-        {goalBadge && (
-          <div className="mb-3 flex animate-in items-center justify-between gap-2 rounded-xl border border-live/40 bg-live/15 px-3 py-2 fade-in slide-in-from-top-2">
-            <span className="flex items-center gap-2 text-xs font-bold text-live">
-              ⚽ Gol! {goalBadge.player}
-            </span>
-            <span className="rounded-full border border-live/30 bg-background/60 px-2 py-0.5 text-[11px] font-bold tabular-nums text-live">
-              {goalBadge.minute}
-            </span>
+      <section ref={header} className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="mr-auto font-medium text-muted-foreground">{m.stadium || "Match centre"}</span>
+          <PinButton id={m.id} />
+          <a
+            className="tool"
+            aria-label="Add to calendar"
+            href={"/api/v1/matches/" + encodeURIComponent(m.id) + "/ics"}
+          >
+            <CalendarPlus />
+          </a>
+        </div>
+        <Scoreboard match={m} form={m.status === "UPCOMING"} />
+        {!hidden && !!scorers.length && (
+          <div className="grid grid-cols-2 gap-4 text-xs text-muted-foreground">
+            {["home", "away"].map((side) => (
+              <div key={side} className="space-y-1 text-center">
+                {scorers
+                  .filter((e) => e.side === side)
+                  .map((e) => (
+                    <p key={e.id}>
+                      {e.player_name || "Goal"} {e.minute}
+                    </p>
+                  ))}
+              </div>
+            ))}
           </div>
         )}
-
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums",
-              isLive
-                ? "border border-live/30 bg-live/15 text-live"
-                : "border border-border bg-elevated text-foreground",
-            )}
-          >
-            {isLive && <LiveDot />}
-            {isLive
-              ? `LIVE ${match.minute}`
-              : isFinished
-                ? "FT"
-                : match.status === "POSTPONED"
-                  ? "Ditunda"
-                  : `${formatDayMonthWIB(match.kickoff_at)} • ${formatTimeWIB(match.kickoff_at)} WIB`}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant={pinned ? "secondary" : "outline"}
-              size="sm"
-              onClick={() => togglePin(match.id)}
-              className={cn(pinned && "border-live/40 bg-live/15 text-live")}
-            >
-              {pinned ? <PinOff /> : <Pin />}
-              <span className="hidden sm:inline">{pinned ? "Pinned" : "Pin Match"}</span>
-            </Button>
-            <Button asChild variant="outline" size="sm" title="Export ke kalender (.ics)">
-              <a href={`/api/v1/matches/${encodeURIComponent(match.id)}/ics`}>
-                <CalendarPlus className="text-live" />
-                <span className="hidden sm:inline">.ics</span>
-              </a>
-            </Button>
+        {(m.broadcast_label || m.referee) && (
+          <div className="flex flex-wrap justify-center gap-4 border-t pt-4 text-xs text-muted-foreground">
+            {m.broadcast_label && <span>{m.broadcast_label}</span>}
+            {m.referee && <span>Referee · {m.referee}</span>}
           </div>
-        </div>
-
-        <div className="my-2 grid grid-cols-3 items-center gap-2 text-center">
-          <Link
-            href={`/teams/${encodeURIComponent(match.home_team_id)}`}
-            className="group flex flex-col items-center gap-2"
-          >
-            <MatchTeamLogo match={match} side="home" size={48} />
-            <span className="text-xs font-semibold leading-tight text-foreground group-hover:text-live sm:text-sm">
-              {teamName(match, "home")}
-            </span>
-          </Link>
-          <div>
-            <div
-              className={cn(
-                "text-3xl font-extrabold tracking-tight sm:text-4xl",
-                isLive ? "text-live" : "text-foreground",
-              )}
-            >
-              <ScorePulse value={scoreText} flash={flash} />
-            </div>
-            <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">
-              {match.status === "UPCOMING"
-                ? `${formatDateShortWIB(match.kickoff_at)} • ${formatTimeWIB(match.kickoff_at)} WIB`
-                : match.minute || (isFinished ? "Full Time" : "—")}
-            </div>
-          </div>
-          <Link
-            href={`/teams/${encodeURIComponent(match.away_team_id)}`}
-            className="group flex flex-col items-center gap-2"
-          >
-            <MatchTeamLogo match={match} side="away" size={48} />
-            <span className="text-xs font-semibold leading-tight text-foreground group-hover:text-live sm:text-sm">
-              {teamName(match, "away")}
-            </span>
-          </Link>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-border/70 pt-3 text-[11px] text-muted-foreground">
-          {match.stadium && (
-            <span className="flex items-center gap-1">
-              <MapPin className="size-3.5" /> {match.stadium}
-            </span>
-          )}
-          {broadcast && (
-            <span className="flex items-center gap-1 text-live">
-              <Tv className="size-3.5" /> {broadcast}
-            </span>
-          )}
-          {match.referee && (
-            <span className="flex items-center gap-1">
-              <UserRound className="size-3.5" /> Wasit: {match.referee}
-            </span>
-          )}
-        </div>
+        )}
       </section>
-
-      <AiSlot matchId={match.id} status={match.status} />
-
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList
-          variant="line"
-          className="w-full justify-start overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="shrink-0 px-3 text-xs">
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-
-      {tab === "overview" && (
-        <div className="space-y-4">
-          <LiveTracker match={match} events={events} />
-          <MomentumCard detail={detail} />
-          <TimelineCard detail={detail} />
-          <div className="rounded-2xl border border-border bg-card p-4 text-center">
-            <p className="text-xs text-muted-foreground">
-              Butuh ringkasan instan?{" "}
+      {hidden ? (
+        <div className="rounded-2xl border bg-card p-6 text-center">
+          <p>Final score and match events hidden</p>
+          <button className="tool mt-4" onClick={toggle}>
+            Turn off spoiler-free mode
+          </button>
+        </div>
+      ) : (
+        <>
+          {m.status !== "POSTPONED" && <AiSlot matchId={m.id} status={m.status} />}
+          <div className="sticky top-16 z-20 bg-background/95 pt-2 backdrop-blur">
+            {mini && (
               <button
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById("ai-slot-card");
-                  el?.scrollIntoView({ behavior: "smooth", block: "center" });
-                }}
-                className="font-semibold text-ai hover:underline"
+                onClick={() => header.current?.scrollIntoView({ block: "center" })}
+                className="flex w-full items-center justify-center gap-4 py-2 text-sm font-bold"
               >
-                Buka AI {isLive ? "Catch Me Up" : isFinished ? "Recap" : "Preview"}
+                {teamShort(m, "home")}
+                <Score match={m} />
+                {teamShort(m, "away")}
+                <span className="text-xs text-live">{statusLabel(m)}</span>
               </button>
-            </p>
+            )}
+            <Tabs
+              value={tab}
+              onValueChange={(value) => {
+                setMinute("");
+                setTab(value);
+                if (mini) header.current?.scrollIntoView({ block: "center" });
+              }}
+            >
+              <TabsList variant="line" className="no-scrollbar w-full justify-start overflow-x-auto pb-1">
+                {tabs.map((t) => (
+                  <TabsTrigger key={t} value={t} className="shrink-0 px-3 text-sm">
+                    {t}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+          {tab === "Overview" && (
+            <div className="space-y-4">
+              <LiveTracker match={m} events={events} />
+              {!!asMomentum(m.momentum).length && (
+                <section className="rounded-2xl border bg-card p-5">
+                  <MomentumStrip match={m} onMinute={explore} />
+                  <p className="mt-2 text-xs text-muted-foreground">Select a bar to see nearby events.</p>
+                </section>
+              )}
+              <TimelineCard events={events} minute={minute} reset={() => setMinute("")} />
+              {!!asStats(m).length && <StatsTab detail={detail} />}
+              <button
+                className="tool w-full"
+                onClick={() =>
+                  open(
+                    "ai",
+                    "Which moments matter most in " +
+                      teamName(m, "home") +
+                      " vs " +
+                      teamName(m, "away") +
+                      "?",
+                  )
+                }
+              >
+                <Sparkles />
+                Ask AI about this match
+              </button>
+            </div>
+          )}
+          {tab === "Timeline" && <TimelineCard events={events} />}
+          {tab === "Lineups" && <LineupsTab detail={detail} />}
+          {tab === "Stats" && <StatsTab detail={detail} />}
+          {tab === "H2H" &&
+            (spoiler ? (
+              <p className="p-4 text-sm text-muted-foreground">
+                Previous results are hidden in spoiler-free mode.
+              </p>
+            ) : (
+              <H2HTab detail={detail} />
+            ))}
+          {tab === "Highlights" && <HighlightsTab detail={detail} />}
+        </>
+      )}
+    </>
+  );
+}
+
+function TimelineCard({
+  events,
+  minute,
+  reset,
+}: {
+  events: MatchEvent[];
+  minute?: string;
+  reset?: () => void;
+}) {
+  const rows = minute ? events.filter((e) => Math.abs(parseInt(e.minute) - parseInt(minute)) <= 5) : events;
+  return (
+    <section id="match-timeline" className="scroll-mt-44 rounded-2xl border bg-card p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="font-semibold">Match timeline</h3>
+        {minute && (
+          <button className="text-xs text-live" onClick={reset}>
+            Near {minute} · Show all
+          </button>
+        )}
+      </div>
+      {!rows.length && (
+        <p className="text-sm text-muted-foreground">
+          {minute ? "No events within five minutes." : "No match events reported yet."}
+        </p>
+      )}
+      {rows.map((e) => (
+        <div key={e.id} className="grid grid-cols-[1fr_56px_1fr] items-center gap-2 border-t py-3 text-sm">
+          <div className="col-start-2 row-start-1 text-center text-xs tabular-nums text-live">
+            {e.minute}
+            <div>{eventIcon(e.event_type)}</div>
+          </div>
+          <div className={cn("row-start-1", e.side === "home" ? "col-start-1 text-right" : "col-start-3")}>
+            <strong>{e.player_name || eventLabel(e.event_type)}</strong>
+            <div className="text-xs text-muted-foreground">{e.detail || eventLabel(e.event_type)}</div>
           </div>
         </div>
-      )}
-
-      {tab === "lineups" && <LineupsTab detail={detail} />}
-      {tab === "stats" && <StatsTab detail={detail} />}
-      {tab === "h2h" && <H2HTab detail={detail} />}
-      {tab === "highlights" && <HighlightsTab detail={detail} />}
-    </div>
+      ))}
+    </section>
   );
 }
 
-function MomentumCard({ detail }: { detail: MatchDetail }) {
-  const stored = asMomentum(detail.match.momentum);
-  const points = stored.length ? stored : momentumFromEvents(detail.events);
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Match Momentum (Event-Based)
-          </h3>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
-            Atas: {detail.match.home_team?.short_name ?? "Home"} (Hijau) • Bawah:{" "}
-            {detail.match.away_team?.short_name ?? "Away"} (Biru)
-          </p>
-        </div>
-        <span className="rounded-full border border-border bg-elevated px-2 py-0.5 text-[10px] text-foreground">
-          Interval 5&apos;
+function LineupNode({ player, away = false }: { player: LineupPlayer; away?: boolean }) {
+  const [active, setActive] = useState(false);
+  const query = usePlayer(active ? (player.id ?? "") : "");
+  const stats = query.data?.player;
+  const positioned = player.x != null && player.y != null;
+  const contents = (
+    <>
+      <span
+        className={cn(
+          "grid size-7 shrink-0 place-items-center rounded-full border bg-background text-xs font-bold",
+          away ? "border-sky-400" : "border-live",
+        )}
+      >
+        {player.num || "·"}
+      </span>
+      <span className={positioned ? "rounded bg-background/90 p-1 text-xs" : "min-w-0 truncate text-sm"}>
+        {player.name}
+      </span>
+      {active && player.id && (
+        <span
+          role="tooltip"
+          className="absolute bottom-full left-1/2 z-20 w-36 -translate-x-1/2 rounded-lg border bg-background p-2 text-center text-xs shadow-xl"
+        >
+          {stats
+            ? stats.position + " · " + stats.goals + " goals · " + stats.assists + " assists"
+            : query.isPending
+              ? "Loading…"
+              : "Stats unavailable"}
         </span>
-      </div>
-      {points.length ? (
-        <MomentumChart points={points} />
-      ) : (
-        <div className="py-8 text-center text-xs text-muted-foreground">
-          Momentum akan muncul setelah ada key events (gol, kartu, atau tembakan). Tracker tetap
-          berjalan otomatis.
-        </div>
       )}
-    </div>
+    </>
+  );
+  const props = {
+    className: cn(
+      "flex items-center gap-2 hover:z-20 focus:z-20",
+      positioned ? "absolute -translate-x-1/2 -translate-y-1/2 flex-col gap-0.5" : "relative py-2",
+    ),
+    style: positioned ? { left: player.x + "%", top: player.y + "%" } : undefined,
+  };
+  return player.id ? (
+    <Link
+      {...props}
+      onMouseEnter={() => setActive(true)}
+      onFocus={() => setActive(true)}
+      onBlur={() => setActive(false)}
+      onMouseLeave={() => setActive(false)}
+      href={"/players/" + encodeURIComponent(player.id)}
+    >
+      {contents}
+    </Link>
+  ) : (
+    <div {...props}>{contents}</div>
   );
 }
-
-function TimelineCard({ detail }: { detail: MatchDetail }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <h3 className="mb-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Match Timeline
-      </h3>
-      {detail.events.length === 0 ? (
-        <div className="py-4 text-center text-xs text-muted-foreground">
-          Pertandingan belum dimulai. Kronologi gol, kartu, dan pergantian pemain akan muncul di
-          sini saat kick-off.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {detail.events.map((ev) => {
-            const isHome = ev.side === "home";
-            return (
-              <div key={ev.id} className="flex items-center gap-3 text-xs">
-                <div className={cn("flex-1 text-right", !isHome && "pointer-events-none opacity-0")}>
-                  {isHome && (
-                    <>
-                      <div className="font-semibold text-foreground">{ev.player_name}</div>
-                      <div className="text-[11px] text-muted-foreground">{ev.detail}</div>
-                    </>
-                  )}
-                </div>
-                <div className="flex w-14 shrink-0 flex-col items-center">
-                  <span className="rounded-full border border-border bg-elevated px-2 py-0.5 text-[11px] font-bold tabular-nums text-live">
-                    {ev.minute}
-                  </span>
-                  <span className="mt-0.5 text-xs">{eventIcon(ev.event_type)}</span>
-                </div>
-                <div className={cn("flex-1 text-left", isHome && "pointer-events-none opacity-0")}>
-                  {!isHome && (
-                    <>
-                      <div className="font-semibold text-foreground">{ev.player_name}</div>
-                      <div className="text-[11px] text-muted-foreground">{ev.detail}</div>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function LineupsTab({ detail }: { detail: MatchDetail }) {
   const lineups = useMemo(() => asLineups(detail.match.lineups), [detail.match.lineups]);
   if (!lineups) {
     return (
       <EmptyBox
         icon={<Users className="size-7" />}
-        title="Lineup Resmi Belum Tersedia"
-        description="Susunan pemain biasanya diumumkan 60 menit sebelum kick-off. Untuk laga tanpa data formasi, tracker tetap memakai formasi default."
+        title="Waiting for official line-ups"
+        description="Line-ups usually arrive an hour before kick-off."
       />
     );
   }
   const { homeXI = [], awayXI = [] } = lineups;
+  if ([...homeXI, ...awayXI].some((p) => p.x == null || p.y == null))
+    return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[homeXI, awayXI].map((players, i) => (
+          <section key={i} className="min-w-0 rounded-2xl border bg-card p-4">
+            <h3 className="mb-3 text-sm font-bold">{teamName(detail.match, i ? "away" : "home")} · Squad</h3>
+            {players.map((p, j) => (
+              <div className="flex items-center justify-between gap-1 border-t" key={j}>
+                <LineupNode player={p} away={i === 1} />
+                <span className="text-xs text-muted-foreground">
+                  {p.position} {p.starter ? "· XI" : ""}
+                </span>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    );
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <div className="flex items-center justify-between text-xs">
         <span className="font-semibold">
-          {detail.match.home_team?.short_name ?? "Home"} ({lineups.homeFormation ?? "4-3-3"})
+          {detail.match.home_team?.short_name ?? "Home"} ({lineups.homeFormation ?? "—"})
         </span>
-        <span className="text-[11px] text-muted-foreground">Tap pemain untuk profil</span>
+        <span className="text-[11px] text-muted-foreground">Tap a player for their profile</span>
         <span className="font-semibold">
-          {detail.match.away_team?.short_name ?? "Away"} ({lineups.awayFormation ?? "4-2-3-1"})
+          {detail.match.away_team?.short_name ?? "Away"} ({lineups.awayFormation ?? "—"})
         </span>
       </div>
       <div
         className="relative h-[420px] w-full overflow-hidden rounded-2xl border border-live/25 sm:h-[460px]"
-        style={{ background: "linear-gradient(180deg,#0d3b26 0%,#0f462d 25%,#0c3824 50%,#0f462d 75%,#0d3b26 100%)" }}
+        style={{
+          background: "linear-gradient(180deg,#0d3b26 0%,#0f462d 25%,#0c3824 50%,#0f462d 75%,#0d3b26 100%)",
+        }}
       >
         <div className="absolute inset-x-0 top-1/2 h-px bg-white/20" />
         <div className="absolute left-1/2 top-1/2 size-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20" />
@@ -457,46 +359,8 @@ function LineupsTab({ detail }: { detail: MatchDetail }) {
   );
 }
 
-function LineupNode({
-  player,
-  away = false,
-}: {
-  player: { id?: string; name: string; num?: number | string; x: number; y: number };
-  away?: boolean;
-}) {
-  const content = (
-    <>
-      <span
-        className={cn(
-          "flex size-7 items-center justify-center rounded-full border-2 text-[10px] font-bold tabular-nums text-white shadow",
-          away ? "border-amber-400 bg-slate-900" : "border-live/70 bg-red-600",
-        )}
-      >
-        {player.num ?? "•"}
-      </span>
-      <span className="mt-0.5 whitespace-nowrap rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-medium text-white">
-        {player.name}
-      </span>
-    </>
-  );
-  const style = { left: `${player.x}%`, top: `${player.y}%` };
-  return player.id ? (
-    <Link
-      href={`/players/${encodeURIComponent(player.id)}`}
-      className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition-transform hover:scale-110"
-      style={style}
-    >
-      {content}
-    </Link>
-  ) : (
-    <span className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={style}>
-      {content}
-    </span>
-  );
-}
-
 function StatsTab({ detail }: { detail: MatchDetail }) {
-  const rows = useMemo(() => asStats(detail.match.stats), [detail.match.stats]);
+  const rows = useMemo(() => asStats(detail.match), [detail.match]);
   return (
     <div className="space-y-4 rounded-2xl border border-border bg-card p-4">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -504,12 +368,12 @@ function StatsTab({ detail }: { detail: MatchDetail }) {
       </h3>
       {rows.length === 0 ? (
         <div className="py-5 text-center text-xs text-muted-foreground">
-          Statistik pertandingan akan tersedia begitu laga dimulai.
+          Stats will appear once the match begins.
         </div>
       ) : (
         rows.map((st) => {
-          const sum = st.home + st.away || 1;
-          const hPct = Math.round((st.home / sum) * 100);
+          const sum = st.home + st.away;
+          const hPct = sum ? Math.round((st.home / sum) * 100) : 50;
           return (
             <div key={st.label} className="space-y-1.5">
               <div className="flex items-center justify-between text-xs tabular-nums">
@@ -542,7 +406,7 @@ function H2HTab({ detail }: { detail: MatchDetail }) {
     <div className="space-y-4">
       <div className="rounded-2xl border border-border bg-card p-4">
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          5 Laga Terakhir (Form)
+          Last five matches
         </h3>
         <div className="space-y-3">
           {[
@@ -558,7 +422,7 @@ function H2HTab({ detail }: { detail: MatchDetail }) {
                 <FormBadges form={row.data.team.form_last5} />
               ) : (
                 <span className="text-[10px] text-muted-foreground">
-                  {row.failed ? "Form belum tersedia" : "Memuat form..."}
+                  {row.failed ? "Form unavailable" : "Loading form…"}
                 </span>
               )}
             </div>
@@ -569,15 +433,29 @@ function H2HTab({ detail }: { detail: MatchDetail }) {
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Head-to-Head
         </h3>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Riwayat pertemuan historis belum tersedia di API saat ini. Form 5 laga terakhir dan
-          klasemen liga tetap bisa diakses.
-        </p>
+        {detail.meetings?.length ? (
+          <div>
+            {detail.meetings.map((row) => (
+              <Link
+                className="flex flex-wrap justify-between gap-2 border-t py-3 text-sm"
+                key={row.id}
+                href={"/matches/" + encodeURIComponent(row.id)}
+              >
+                <span className="text-muted-foreground">
+                  {new Date(row.kickoff_at).toLocaleDateString("en-GB")}
+                </span>
+                {row.home_name} {row.home_score} – {row.away_score} {row.away_name}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No previous meetings on record.</p>
+        )}
         <Link
           href={`/leagues/${encodeURIComponent(detail.match.league_id)}`}
           className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-live hover:underline"
         >
-          Lihat klasemen liga <ChevronRight className="size-3.5" />
+          View league standings <ChevronRight className="size-3.5" />
         </Link>
       </div>
     </div>
@@ -603,7 +481,7 @@ function HighlightsTab({ detail }: { detail: MatchDetail }) {
               {home} vs {away} • Key Moments
             </div>
             <div className="mt-0.5 text-[11px] text-muted-foreground">
-              Embed resmi mengikuti hak siar liga. Cari klip resmi di YouTube.
+              Find official match clips on YouTube.
             </div>
           </div>
         </div>
@@ -613,13 +491,13 @@ function HighlightsTab({ detail }: { detail: MatchDetail }) {
           rel="noreferrer"
           className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500"
         >
-          Cari Highlights
+          Find highlights
         </a>
       </div>
       <p className="text-[11px] text-muted-foreground">
         {detail.match.status === "UPCOMING"
-          ? "Highlights tersedia setelah pertandingan selesai."
-          : "Gunakan pencarian untuk menemukan klip dari kanal resmi liga."}
+          ? "Highlights are available after full-time."
+          : "Search for clips on the league’s official channel."}
       </p>
     </div>
   );

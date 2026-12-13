@@ -2,6 +2,7 @@ package eventbus
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,6 +23,7 @@ type MatchEventOccurred struct {
 	PlayerName string    `json:"player_name"`
 	Detail     string    `json:"detail"`
 	IsBigMatch bool      `json:"is_big_match"`
+	Revision   int64     `json:"revision,omitempty"`
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
@@ -38,6 +40,7 @@ type MatchStateUpdated struct {
 	HomeScore  int       `json:"home_score"`
 	AwayScore  int       `json:"away_score"`
 	IsBigMatch bool      `json:"is_big_match"`
+	Revision   int64     `json:"revision,omitempty"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
@@ -48,6 +51,8 @@ type Bus struct {
 	stateSubs  map[uint64]chan MatchStateUpdated
 	nextSubID  uint64
 	bufferSize int
+	dropped    atomic.Int64
+	onDrop     func()
 }
 
 // New creates a new EventBus with the given per-subscriber channel buffer size.
@@ -60,6 +65,18 @@ func New(bufferSize int) *Bus {
 		stateSubs:  make(map[uint64]chan MatchStateUpdated),
 		bufferSize: bufferSize,
 	}
+}
+
+// SetOnDrop registers an optional callback invoked whenever a subscriber buffer overflows.
+func (b *Bus) SetOnDrop(fn func()) {
+	b.mu.Lock()
+	b.onDrop = fn
+	b.mu.Unlock()
+}
+
+// DroppedCount returns the total number of dropped messages across subscribers.
+func (b *Bus) DroppedCount() int64 {
+	return b.dropped.Load()
 }
 
 // SubscribeEvents registers a subscriber for MatchEventOccurred and returns a channel + unsubscribe func.
@@ -83,14 +100,18 @@ func (b *Bus) SubscribeEvents() (<-chan MatchEventOccurred, func()) {
 // PublishEvent broadcasts a MatchEventOccurred without blocking slow subscribers.
 func (b *Bus) PublishEvent(ev MatchEventOccurred) {
 	b.mu.RLock()
-	defer b.mu.RUnlock()
+	onDrop := b.onDrop
 	for _, ch := range b.eventSubs {
 		select {
 		case ch <- ev:
 		default:
-			// Drop-on-full safety prevents slow subscribers from stalling ingestion.
+			b.dropped.Add(1)
+			if onDrop != nil {
+				onDrop()
+			}
 		}
 	}
+	b.mu.RUnlock()
 }
 
 // SubscribeStates registers a subscriber for MatchStateUpdated and returns a channel + unsubscribe func.
@@ -114,11 +135,16 @@ func (b *Bus) SubscribeStates() (<-chan MatchStateUpdated, func()) {
 // PublishState broadcasts a MatchStateUpdated without blocking slow subscribers.
 func (b *Bus) PublishState(st MatchStateUpdated) {
 	b.mu.RLock()
-	defer b.mu.RUnlock()
+	onDrop := b.onDrop
 	for _, ch := range b.stateSubs {
 		select {
 		case ch <- st:
 		default:
+			b.dropped.Add(1)
+			if onDrop != nil {
+				onDrop()
+			}
 		}
 	}
+	b.mu.RUnlock()
 }

@@ -39,13 +39,13 @@ export function PasswordField({
           onChange={(event) => onChange(event.target.value)}
           autoComplete={autoComplete}
           required
-          placeholder="Minimal 8 karakter"
+          placeholder="At least 8 characters"
           className="h-10 pr-10 text-xs"
         />
         <button
           type="button"
           onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? "Sembunyikan password" : "Lihat password"}
+          aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
           className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >

@@ -18,12 +18,15 @@ type blockingRecorder struct {
 	code    int
 	buf     strings.Builder
 	flushed chan struct{}
+	release chan struct{}
+	first   sync.Once
 }
 
 func newBlockingRecorder() *blockingRecorder {
 	return &blockingRecorder{
 		headers: make(http.Header),
-		flushed: make(chan struct{}, 16),
+		flushed: make(chan struct{}),
+		release: make(chan struct{}),
 	}
 }
 
@@ -39,10 +42,10 @@ func (b *blockingRecorder) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 func (b *blockingRecorder) Flush() {
-	select {
-	case b.flushed <- struct{}{}:
-	default:
-	}
+	b.first.Do(func() {
+		close(b.flushed)
+		<-b.release
+	})
 }
 func (b *blockingRecorder) BodyString() string {
 	b.mu.Lock()
@@ -68,6 +71,8 @@ func TestHubOverflowSignalsResyncAndClosesStream(t *testing.T) {
 	defer cancelReq()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/stream/matches", nil).WithContext(reqCtx)
 	rec := newBlockingRecorder()
+	release := sync.OnceFunc(func() { close(rec.release) })
+	defer release()
 
 	done := make(chan struct{})
 	go func() {
@@ -82,8 +87,8 @@ func TestHubOverflowSignalsResyncAndClosesStream(t *testing.T) {
 		t.Fatal("timed out waiting for SSE client connection")
 	}
 
-	// Burst enough frames directly to overflow a buffer of size 1.
-	for i := 0; i < 64; i++ {
+	// Hold the initial flush so the second frame always overflows the one-slot buffer.
+	for i := 0; i < 2; i++ {
 		hub.broadcast("state", eventbus.MatchStateUpdated{
 			MatchID:   "m1",
 			Status:    "LIVE",
@@ -92,6 +97,7 @@ func TestHubOverflowSignalsResyncAndClosesStream(t *testing.T) {
 		}, "m1")
 	}
 
+	release()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):

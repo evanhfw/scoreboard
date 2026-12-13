@@ -196,8 +196,8 @@ ORDER BY m.kickoff_at ASC, m.id ASC`
 	if err != nil {
 		t.Fatalf("PreviousMeetings reverse: %v", err)
 	}
-	if len(h2hForward) != 6 || len(h2hReverse) != 6 {
-		t.Fatalf("PreviousMeetings len forward=%d reverse=%d, want 6", len(h2hForward), len(h2hReverse))
+	if len(h2hForward) != 5 || len(h2hReverse) != 5 {
+		t.Fatalf("PreviousMeetings len forward=%d reverse=%d, want 5", len(h2hForward), len(h2hReverse))
 	}
 	for i := range h2hForward {
 		if h2hForward[i].ID != h2hReverse[i].ID {
@@ -212,5 +212,5 @@ ORDER BY m.kickoff_at ASC, m.id ASC`
 	t.Logf("\n--- EXPLAIN: ListLiveMatches ---\n%s",
 		explainPlan(t, ctx, pool, `SELECT id, kickoff_at FROM matches WHERE status = 'LIVE' AND ($1::text = '' OR league_id = $1) ORDER BY kickoff_at ASC, id ASC`, leagueID))
 	t.Logf("\n--- EXPLAIN: PreviousMeetings ---\n%s",
-		explainPlan(t, ctx, pool, `SELECT id, kickoff_at FROM matches WHERE status = 'FINISHED' AND ((home_team_id = $1 AND away_team_id = $2) OR (home_team_id = $2 AND away_team_id = $1)) AND kickoff_at < $3 ORDER BY kickoff_at DESC LIMIT 6`, teamIDs[0], teamIDs[1], baseDay))
+		explainPlan(t, ctx, pool, `SELECT id, kickoff_at FROM matches WHERE status = 'FINISHED' AND ((home_team_id = $1 AND away_team_id = $2) OR (home_team_id = $2 AND away_team_id = $1)) AND kickoff_at < $3 ORDER BY kickoff_at DESC LIMIT 5`, teamIDs[0], teamIDs[1], baseDay))
 }

@@ -33,14 +33,7 @@ func openTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
-		t.Skipf("postgres unavailable: %v", err)
-	}
-	// Ensure latest idempotent schema (revision column & wa_alert_outbox) is applied.
-	if raw, err := os.ReadFile("../../../../db/schema.sql"); err == nil {
-		if _, err := pool.Exec(ctx, string(raw)); err != nil {
-			pool.Close()
-			t.Fatalf("apply db/schema.sql: %v", err)
-		}
+		t.Fatalf("postgres unavailable: %v", err)
 	}
 	t.Cleanup(pool.Close)
 	return pool
@@ -48,7 +41,7 @@ func openTestPool(t *testing.T) *pgxpool.Pool {
 
 func openOptionalRedis(t *testing.T) *goredis.Client {
 	t.Helper()
-	addr := os.Getenv("REDIS_ADDR")
+	addr := os.Getenv("TEST_REDIS_ADDR")
 	if addr == "" {
 		return nil
 	}
@@ -57,7 +50,7 @@ func openOptionalRedis(t *testing.T) *goredis.Client {
 	defer cancel()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		_ = rdb.Close()
-		return nil
+		t.Fatalf("redis unavailable: %v", err)
 	}
 	t.Cleanup(func() { _ = rdb.Close() })
 	return rdb

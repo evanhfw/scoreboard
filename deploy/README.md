@@ -23,3 +23,20 @@ Notes:
 - Images are local (`football-superapps-api/web:latest`), built from the repo root.
 - LLM/OAuth/WAHA stay disabled until their env vars are set; AI endpoints answer 503.
 - Data lives in the `pitchpulse-prod_*` named volumes.
+
+## Upgrade an existing PostgreSQL volume
+
+The init script runs only on an empty volume. Before starting the updated API,
+back up the database and apply the schema from the deploy directory. Stop old
+API replicas first so they cannot pick up jobs leased by the new worker.
+
+```sh
+docker compose stop api
+docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' < ../db/schema.sql &&
+  docker compose up -d api
+```
+
+The schema adds `matches.revision` and `wa_alert_outbox` and can be reapplied.
+A crashed worker's job becomes eligible again after one minute. If delivery
+succeeded before the crash, duplicate prevention depends on the gateway
+honoring the same `Idempotency-Key` on retry.

@@ -23,12 +23,12 @@ const (
 // OutboxStore persists WhatsApp delivery jobs for recoverable retries across restarts.
 type OutboxStore interface {
 	EnqueueWAAlertOutbox(ctx context.Context, arg alertsdb.EnqueueWAAlertOutboxParams) (int64, error)
-	ListDueWAAlertOutbox(ctx context.Context, now time.Time, limit int32) ([]alertsdb.WAAlertOutboxJob, error)
-	MarkWAAlertDelivered(ctx context.Context, id uuid.UUID, deliveredAt time.Time) error
-	MarkWAAlertRetry(ctx context.Context, id uuid.UUID, nextAttemptAt time.Time, lastErr string, updatedAt time.Time) error
-	MarkWAAlertFailed(ctx context.Context, id uuid.UUID, lastErr string, updatedAt time.Time) error
-	MarkWAAlertExpired(ctx context.Context, id uuid.UUID, updatedAt time.Time) error
-	MarkWAAlertAmbiguous(ctx context.Context, id uuid.UUID, lastErr string, updatedAt time.Time) error
+	ClaimWAAlert(ctx context.Context, now time.Time) (alertsdb.WAAlertOutboxJob, error)
+	MarkWAAlertDelivered(ctx context.Context, job alertsdb.WAAlertOutboxJob, deliveredAt time.Time) error
+	MarkWAAlertRetry(ctx context.Context, job alertsdb.WAAlertOutboxJob, nextAttemptAt time.Time, lastErr string, updatedAt time.Time) error
+	MarkWAAlertFailed(ctx context.Context, job alertsdb.WAAlertOutboxJob, lastErr string, updatedAt time.Time) error
+	MarkWAAlertExpired(ctx context.Context, job alertsdb.WAAlertOutboxJob, updatedAt time.Time) error
+	MarkWAAlertAmbiguous(ctx context.Context, job alertsdb.WAAlertOutboxJob, lastErr string, updatedAt time.Time) error
 	OldestPendingWAAlertAgeSeconds(ctx context.Context, now time.Time) (float64, error)
 }
 
@@ -123,24 +123,30 @@ func (e *Engine) ProcessOutboxOnce(ctx context.Context) int {
 	if e.outbox == nil || e.waha == nil {
 		return 0
 	}
-	now := e.now().UTC()
-	jobs, err := e.outbox.ListDueWAAlertOutbox(ctx, now, 50)
-	if err != nil {
-		e.log.Warn("wa_outbox_list_failed", "err", err)
-		return 0
-	}
 	processed := 0
-	for _, job := range jobs {
+	for processed < 50 && ctx.Err() == nil {
+		job, err := e.outbox.ClaimWAAlert(ctx, e.now().UTC())
+		if errors.Is(err, pgx.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			e.log.Warn("wa_outbox_claim_failed", "err", err)
+			break
+		}
+		now := e.now().UTC()
 		processed++
 		if job.ExpiresAt != nil && !now.Before(*job.ExpiresAt) {
-			if err := e.outbox.MarkWAAlertExpired(ctx, job.ID, now); err != nil {
+			if err := e.outbox.MarkWAAlertExpired(ctx, job, now); err != nil {
 				e.log.Warn("wa_outbox_expire_failed", "job_id", job.ID, "err", err)
 			}
 			continue
 		}
-		err := e.waha.SendTextWithIdempotency(ctx, job.PhoneE164, job.Body, job.DedupKey)
+		sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err = e.waha.SendTextWithIdempotency(sendCtx, job.PhoneE164, job.Body, job.DedupKey)
+		cancel()
+		now = e.now().UTC()
 		if err == nil {
-			if markErr := e.outbox.MarkWAAlertDelivered(ctx, job.ID, now); markErr != nil {
+			if markErr := e.outbox.MarkWAAlertDelivered(ctx, job, now); markErr != nil {
 				e.log.Warn("wa_outbox_delivered_mark_failed", "job_id", job.ID, "err", markErr)
 			}
 			continue
@@ -148,7 +154,7 @@ func (e *Engine) ProcessOutboxOnce(ctx context.Context) int {
 
 		var delivErr *DeliveryError
 		if errors.As(err, &delivErr) && delivErr.Ambiguous {
-			if markErr := e.outbox.MarkWAAlertAmbiguous(ctx, job.ID, err.Error(), now); markErr != nil {
+			if markErr := e.outbox.MarkWAAlertAmbiguous(ctx, job, err.Error(), now); markErr != nil {
 				e.log.Warn("wa_outbox_ambiguous_mark_failed", "job_id", job.ID, "err", markErr)
 			}
 			e.log.Warn("waha_send_ambiguous", "job_id", job.ID, "match_id", job.MatchID, "err", err)
@@ -164,24 +170,24 @@ func (e *Engine) ProcessOutboxOnce(ctx context.Context) int {
 			delay := e.backoffFor(int(nextAttempts))
 			nextAt := now.Add(delay)
 			if job.ExpiresAt != nil && !nextAt.Before(*job.ExpiresAt) {
-				if markErr := e.outbox.MarkWAAlertExpired(ctx, job.ID, now); markErr != nil {
+				if markErr := e.outbox.MarkWAAlertExpired(ctx, job, now); markErr != nil {
 					e.log.Warn("wa_outbox_expire_failed", "job_id", job.ID, "err", markErr)
 				}
 				continue
 			}
-			if markErr := e.outbox.MarkWAAlertRetry(ctx, job.ID, nextAt, err.Error(), now); markErr != nil {
+			if markErr := e.outbox.MarkWAAlertRetry(ctx, job, nextAt, err.Error(), now); markErr != nil {
 				e.log.Warn("wa_outbox_retry_mark_failed", "job_id", job.ID, "err", markErr)
 			}
 			continue
 		}
 
-		if markErr := e.outbox.MarkWAAlertFailed(ctx, job.ID, err.Error(), now); markErr != nil {
+		if markErr := e.outbox.MarkWAAlertFailed(ctx, job, err.Error(), now); markErr != nil {
 			e.log.Warn("wa_outbox_failed_mark_failed", "job_id", job.ID, "err", markErr)
 		}
 	}
 
 	if e.metrics != nil {
-		if age, err := e.outbox.OldestPendingWAAlertAgeSeconds(ctx, now); err == nil {
+		if age, err := e.outbox.OldestPendingWAAlertAgeSeconds(ctx, e.now().UTC()); err == nil {
 			e.metrics.SetOldestPendingAlertAge(age)
 		}
 	}

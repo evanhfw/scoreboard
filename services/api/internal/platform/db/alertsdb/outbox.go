@@ -72,93 +72,85 @@ func (q *Queries) EnqueueWAAlertOutbox(ctx context.Context, arg EnqueueWAAlertOu
 	return tag.RowsAffected(), nil
 }
 
-const listDueWAAlertOutbox = `-- name: ListDueWAAlertOutbox :many
-SELECT
-    id, dedup_key, rule_id, match_id, event_key, phone_e164, body,
-    status, attempts, max_attempts, next_attempt_at, expires_at,
-    last_error, created_at, updated_at, delivered_at
-FROM wa_alert_outbox
-WHERE status = 'PENDING' AND next_attempt_at <= $1
-ORDER BY next_attempt_at ASC, created_at ASC
-LIMIT $2
-`
-
-func (q *Queries) ListDueWAAlertOutbox(ctx context.Context, now time.Time, limit int32) ([]WAAlertOutboxJob, error) {
-	rows, err := q.db.Query(ctx, listDueWAAlertOutbox, now, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []WAAlertOutboxJob{}
-	for rows.Next() {
-		var i WAAlertOutboxJob
-		if err := rows.Scan(
-			&i.ID,
-			&i.DedupKey,
-			&i.RuleID,
-			&i.MatchID,
-			&i.EventKey,
-			&i.PhoneE164,
-			&i.Body,
-			&i.Status,
-			&i.Attempts,
-			&i.MaxAttempts,
-			&i.NextAttemptAt,
-			&i.ExpiresAt,
-			&i.LastError,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeliveredAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	return items, rows.Err()
+// ClaimWAAlert leases one job immediately before sending. The returned
+// next_attempt_at fences late completions if a crashed worker's lease is reclaimed.
+func (q *Queries) ClaimWAAlert(ctx context.Context, now time.Time) (WAAlertOutboxJob, error) {
+	var j WAAlertOutboxJob
+	err := q.db.QueryRow(ctx, `
+UPDATE wa_alert_outbox
+SET next_attempt_at = clock_timestamp() + interval '1 minute'
+WHERE id = (
+    SELECT id FROM wa_alert_outbox
+    WHERE status = 'PENDING' AND next_attempt_at <= LEAST($1::timestamptz, now())
+    ORDER BY next_attempt_at, created_at, id
+    LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, dedup_key, rule_id, match_id, event_key, phone_e164, body,
+          status, attempts, max_attempts, next_attempt_at, expires_at, last_error,
+          created_at, updated_at, delivered_at
+`, now).Scan(&j.ID, &j.DedupKey, &j.RuleID, &j.MatchID, &j.EventKey, &j.PhoneE164, &j.Body,
+		&j.Status, &j.Attempts, &j.MaxAttempts, &j.NextAttemptAt, &j.ExpiresAt, &j.LastError,
+		&j.CreatedAt, &j.UpdatedAt, &j.DeliveredAt)
+	return j, err
 }
 
-func (q *Queries) MarkWAAlertDelivered(ctx context.Context, id uuid.UUID, deliveredAt time.Time) error {
-	_, err := q.db.Exec(ctx, `
+func (q *Queries) MarkWAAlertDelivered(ctx context.Context, job WAAlertOutboxJob, deliveredAt time.Time) error {
+	tag, err := q.db.Exec(ctx, `
 UPDATE wa_alert_outbox
 SET status = 'DELIVERED', attempts = attempts + 1, last_error = '', delivered_at = $2, updated_at = $2
-WHERE id = $1
-`, id, deliveredAt)
+WHERE id = $1 AND status = 'PENDING' AND next_attempt_at = $3
+`, job.ID, deliveredAt, job.NextAttemptAt)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-func (q *Queries) MarkWAAlertRetry(ctx context.Context, id uuid.UUID, nextAttemptAt time.Time, lastErr string, updatedAt time.Time) error {
-	_, err := q.db.Exec(ctx, `
+func (q *Queries) MarkWAAlertRetry(ctx context.Context, job WAAlertOutboxJob, nextAttemptAt time.Time, lastErr string, updatedAt time.Time) error {
+	tag, err := q.db.Exec(ctx, `
 UPDATE wa_alert_outbox
 SET status = 'PENDING', attempts = attempts + 1, next_attempt_at = $2, last_error = $3, updated_at = $4
-WHERE id = $1
-`, id, nextAttemptAt, lastErr, updatedAt)
+WHERE id = $1 AND status = 'PENDING' AND next_attempt_at = $5
+`, job.ID, nextAttemptAt, lastErr, updatedAt, job.NextAttemptAt)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-func (q *Queries) MarkWAAlertFailed(ctx context.Context, id uuid.UUID, lastErr string, updatedAt time.Time) error {
-	_, err := q.db.Exec(ctx, `
+func (q *Queries) MarkWAAlertFailed(ctx context.Context, job WAAlertOutboxJob, lastErr string, updatedAt time.Time) error {
+	tag, err := q.db.Exec(ctx, `
 UPDATE wa_alert_outbox
 SET status = 'FAILED', attempts = attempts + 1, last_error = $2, updated_at = $3
-WHERE id = $1
-`, id, lastErr, updatedAt)
+WHERE id = $1 AND status = 'PENDING' AND next_attempt_at = $4
+`, job.ID, lastErr, updatedAt, job.NextAttemptAt)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-func (q *Queries) MarkWAAlertExpired(ctx context.Context, id uuid.UUID, updatedAt time.Time) error {
-	_, err := q.db.Exec(ctx, `
+func (q *Queries) MarkWAAlertExpired(ctx context.Context, job WAAlertOutboxJob, updatedAt time.Time) error {
+	tag, err := q.db.Exec(ctx, `
 UPDATE wa_alert_outbox
 SET status = 'EXPIRED', last_error = 'expired', updated_at = $2
-WHERE id = $1
-`, id, updatedAt)
+WHERE id = $1 AND status = 'PENDING' AND next_attempt_at = $3
+`, job.ID, updatedAt, job.NextAttemptAt)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-func (q *Queries) MarkWAAlertAmbiguous(ctx context.Context, id uuid.UUID, lastErr string, updatedAt time.Time) error {
-	_, err := q.db.Exec(ctx, `
+func (q *Queries) MarkWAAlertAmbiguous(ctx context.Context, job WAAlertOutboxJob, lastErr string, updatedAt time.Time) error {
+	tag, err := q.db.Exec(ctx, `
 UPDATE wa_alert_outbox
 SET status = 'AMBIGUOUS', attempts = attempts + 1, last_error = $2, updated_at = $3
-WHERE id = $1
-`, id, lastErr, updatedAt)
+WHERE id = $1 AND status = 'PENDING' AND next_attempt_at = $4
+`, job.ID, lastErr, updatedAt, job.NextAttemptAt)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 

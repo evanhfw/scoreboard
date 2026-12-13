@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/pitchpulse/api/internal/platform/db/alertsdb"
 	"github.com/pitchpulse/api/internal/platform/eventbus"
@@ -65,25 +66,25 @@ func (m *memOutbox) EnqueueWAAlertOutbox(_ context.Context, arg alertsdb.Enqueue
 	return 1, nil
 }
 
-func (m *memOutbox) ListDueWAAlertOutbox(_ context.Context, now time.Time, limit int32) ([]alertsdb.WAAlertOutboxJob, error) {
+func (m *memOutbox) ClaimWAAlert(_ context.Context, now time.Time) (alertsdb.WAAlertOutboxJob, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var out []alertsdb.WAAlertOutboxJob
-	for _, job := range m.jobs {
-		if job.Status == "PENDING" && !job.NextAttemptAt.After(now) {
-			out = append(out, *job)
-			if int32(len(out)) >= limit {
-				break
-			}
+	for _, j := range m.jobs {
+		if j.Status == "PENDING" && !j.NextAttemptAt.After(now) {
+			j.NextAttemptAt = now.Add(time.Minute)
+			return *j, nil
 		}
 	}
-	return out, nil
+	return alertsdb.WAAlertOutboxJob{}, pgx.ErrNoRows
 }
 
-func (m *memOutbox) MarkWAAlertDelivered(_ context.Context, id uuid.UUID, deliveredAt time.Time) error {
+func (m *memOutbox) MarkWAAlertDelivered(_ context.Context, job alertsdb.WAAlertOutboxJob, deliveredAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	j := m.jobs[id]
+	j := m.jobs[job.ID]
+	if !j.NextAttemptAt.Equal(job.NextAttemptAt) {
+		return pgx.ErrNoRows
+	}
 	j.Status = "DELIVERED"
 	j.Attempts++
 	j.DeliveredAt = &deliveredAt
@@ -91,10 +92,13 @@ func (m *memOutbox) MarkWAAlertDelivered(_ context.Context, id uuid.UUID, delive
 	return nil
 }
 
-func (m *memOutbox) MarkWAAlertRetry(_ context.Context, id uuid.UUID, nextAttemptAt time.Time, lastErr string, updatedAt time.Time) error {
+func (m *memOutbox) MarkWAAlertRetry(_ context.Context, job alertsdb.WAAlertOutboxJob, nextAttemptAt time.Time, lastErr string, updatedAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	j := m.jobs[id]
+	j := m.jobs[job.ID]
+	if !j.NextAttemptAt.Equal(job.NextAttemptAt) {
+		return pgx.ErrNoRows
+	}
 	j.Status = "PENDING"
 	j.Attempts++
 	j.NextAttemptAt = nextAttemptAt
@@ -103,10 +107,13 @@ func (m *memOutbox) MarkWAAlertRetry(_ context.Context, id uuid.UUID, nextAttemp
 	return nil
 }
 
-func (m *memOutbox) MarkWAAlertFailed(_ context.Context, id uuid.UUID, lastErr string, updatedAt time.Time) error {
+func (m *memOutbox) MarkWAAlertFailed(_ context.Context, job alertsdb.WAAlertOutboxJob, lastErr string, updatedAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	j := m.jobs[id]
+	j := m.jobs[job.ID]
+	if !j.NextAttemptAt.Equal(job.NextAttemptAt) {
+		return pgx.ErrNoRows
+	}
 	j.Status = "FAILED"
 	j.Attempts++
 	j.LastError = lastErr
@@ -114,19 +121,25 @@ func (m *memOutbox) MarkWAAlertFailed(_ context.Context, id uuid.UUID, lastErr s
 	return nil
 }
 
-func (m *memOutbox) MarkWAAlertExpired(_ context.Context, id uuid.UUID, updatedAt time.Time) error {
+func (m *memOutbox) MarkWAAlertExpired(_ context.Context, job alertsdb.WAAlertOutboxJob, updatedAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	j := m.jobs[id]
+	j := m.jobs[job.ID]
+	if !j.NextAttemptAt.Equal(job.NextAttemptAt) {
+		return pgx.ErrNoRows
+	}
 	j.Status = "EXPIRED"
 	j.UpdatedAt = updatedAt
 	return nil
 }
 
-func (m *memOutbox) MarkWAAlertAmbiguous(_ context.Context, id uuid.UUID, lastErr string, updatedAt time.Time) error {
+func (m *memOutbox) MarkWAAlertAmbiguous(_ context.Context, job alertsdb.WAAlertOutboxJob, lastErr string, updatedAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	j := m.jobs[id]
+	j := m.jobs[job.ID]
+	if !j.NextAttemptAt.Equal(job.NextAttemptAt) {
+		return pgx.ErrNoRows
+	}
 	j.Status = "AMBIGUOUS"
 	j.Attempts++
 	j.LastError = lastErr

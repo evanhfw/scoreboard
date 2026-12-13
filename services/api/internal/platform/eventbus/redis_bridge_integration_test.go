@@ -12,16 +12,16 @@ import (
 )
 
 func TestRedisBridgeTwoReplicasFanOut(t *testing.T) {
-	addr := os.Getenv("REDIS_ADDR")
+	addr := os.Getenv("TEST_REDIS_ADDR")
 	if addr == "" {
-		t.Skip("REDIS_ADDR not set")
+		t.Skip("TEST_REDIS_ADDR not set")
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		_ = rdb.Close()
-		t.Skipf("redis unavailable: %v", err)
+		t.Fatalf("redis unavailable: %v", err)
 	}
 	defer func() { _ = rdb.Close() }()
 

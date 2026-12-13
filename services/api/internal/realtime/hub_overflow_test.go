@@ -104,6 +104,9 @@ func TestHubOverflowSignalsResyncAndClosesStream(t *testing.T) {
 		t.Fatal("expected SSE handler to close stream after buffer overflow")
 	}
 
+	if !strings.Contains(rec.Header().Get("Cache-Control"), "no-transform") {
+		t.Fatal("SSE must disable buffering by compression middleware")
+	}
 	body := rec.BodyString()
 	if !strings.Contains(body, "event: resync") {
 		t.Fatalf("expected resync event in SSE body, got:\n%s", body)

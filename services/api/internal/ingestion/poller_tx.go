@@ -36,7 +36,7 @@ func (s *pgStore) InTx(ctx context.Context, fn func(txStore Store, tx pgx.Tx) er
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := fn(s.Queries.WithTx(tx), tx); err != nil {
+	if err := fn(s.WithTx(tx), tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

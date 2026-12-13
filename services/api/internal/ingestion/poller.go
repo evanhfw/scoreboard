@@ -306,59 +306,6 @@ func (p *Poller) needsSummary(m MatchInfo) bool {
 	return m.Status == "FINISHED" && p.summarized[m.ID] != "FINISHED"
 }
 
-func (p *Poller) applyDetails(ctx context.Context, m MatchInfo, details MatchDetails, snap *matchSnapshot) {
-	if err := p.store.UpdateMatchDetails(ctx, matchesdb.UpdateMatchDetailsParams{
-		ID:           m.ID,
-		StatsJson:    defaultJSON(details.Stats, "[]"),
-		LineupsJson:  defaultJSON(details.Lineups, "{}"),
-		MomentumJson: defaultJSON(details.Momentum, "[]"),
-	}); err != nil {
-		p.log.Warn("ingestion_update_details_failed", "match", m.ID, "err", err)
-	}
-	for _, ev := range details.Events {
-		if err := p.store.UpsertMatchEvent(ctx, matchesdb.UpsertMatchEventParams{
-			ID:         ev.ID,
-			MatchID:    m.ID,
-			Minute:     ev.Minute,
-			EventType:  ev.EventType,
-			Side:       ev.Side,
-			PlayerID:   ev.PlayerID,
-			PlayerName: ev.PlayerName,
-			Detail:     ev.Detail,
-		}); err != nil {
-			p.log.Warn("ingestion_upsert_event_failed", "match", m.ID, "err", err)
-		}
-	}
-	known := make(map[string]bool, len(snap.Events))
-	for _, ev := range snap.Events {
-		known[ev.ID] = true
-	}
-	for _, ev := range details.Events {
-		if !known[ev.ID] {
-			snap.Events = append(snap.Events, ev)
-		}
-	}
-}
-
-func (p *Poller) upsertTeams(ctx context.Context, m MatchInfo) {
-	for _, team := range []TeamInfo{m.HomeTeam, m.AwayTeam} {
-		if team.ID == "" {
-			continue
-		}
-		if err := p.store.UpsertTeam(ctx, matchesdb.UpsertTeamParams{
-			ID:        team.ID,
-			LeagueID:  m.LeagueID,
-			Name:      team.Name,
-			ShortName: team.ShortName,
-			LogoUrl:   team.LogoURL,
-			Venue:     team.Venue,
-			FormLast5: team.Form,
-		}); err != nil {
-			p.log.Warn("ingestion_upsert_team_failed", "team", team.ID, "err", err)
-		}
-	}
-}
-
 func (p *Poller) syncStandings(ctx context.Context) {
 	now := p.now()
 	if !p.lastStandings.IsZero() && now.Sub(p.lastStandings) < 30*time.Minute {

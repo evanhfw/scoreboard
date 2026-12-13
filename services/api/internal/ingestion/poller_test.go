@@ -105,13 +105,13 @@ func (f *fakeStore) InTx(_ context.Context, fn func(txStore Store, tx pgx.Tx) er
 }
 
 type fakeProvider struct {
-	league         LeagueInfo
-	matches        []MatchInfo
-	matchesByDate  map[string][]MatchInfo
-	details        MatchDetails
-	summaryErr     error
-	summaryCalls   int
-	fetchedDates   []string
+	league        LeagueInfo
+	matches       []MatchInfo
+	matchesByDate map[string][]MatchInfo
+	details       MatchDetails
+	summaryErr    error
+	summaryCalls  int
+	fetchedDates  []string
 }
 
 func (f *fakeProvider) Leagues() []LeagueInfo { return []LeagueInfo{f.league} }

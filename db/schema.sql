@@ -42,8 +42,10 @@ CREATE TABLE IF NOT EXISTS matches (
     stats_json      JSONB NOT NULL DEFAULT '[]'::jsonb,
     lineups_json    JSONB NOT NULL DEFAULT '{}'::jsonb,
     momentum_json   JSONB NOT NULL DEFAULT '[]'::jsonb,
+    revision        BIGINT NOT NULL DEFAULT 1,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 1;
 CREATE INDEX IF NOT EXISTS idx_matches_kickoff ON matches(kickoff_at);
 CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
 CREATE INDEX IF NOT EXISTS idx_matches_league_kickoff ON matches(league_id, kickoff_at);
@@ -164,3 +166,23 @@ CREATE TABLE IF NOT EXISTS wa_alert_rules (
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_wa_rules_user ON wa_alert_rules(user_id);
+
+CREATE TABLE IF NOT EXISTS wa_alert_outbox (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    dedup_key       TEXT NOT NULL UNIQUE,
+    rule_id         UUID NOT NULL REFERENCES wa_alert_rules(id) ON DELETE CASCADE,
+    match_id        TEXT NOT NULL,
+    event_key       TEXT NOT NULL,
+    phone_e164      TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'DELIVERED', 'FAILED', 'EXPIRED', 'AMBIGUOUS')),
+    attempts        INT NOT NULL DEFAULT 0,
+    max_attempts    INT NOT NULL DEFAULT 5,
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at      TIMESTAMPTZ,
+    last_error      TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    delivered_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_wa_outbox_pending ON wa_alert_outbox(next_attempt_at) WHERE status = 'PENDING';

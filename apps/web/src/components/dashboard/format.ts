@@ -274,6 +274,7 @@ export type SSEState = {
   away_score: number;
   minute?: string;
   status?: Match["status"];
+  revision?: number;
   updated_at?: string;
 };
 
@@ -287,6 +288,7 @@ export type SSEEvent = {
   side?: "home" | "away";
   player_name?: string;
   detail?: string;
+  revision?: number;
 };
 
 export function eventIcon(type: string): string {
@@ -343,12 +345,14 @@ export function parseSSEState(value: unknown): SSEState | null {
     r.status === "UPCOMING" || r.status === "LIVE" || r.status === "FINISHED" || r.status === "POSTPONED"
       ? r.status
       : undefined;
+  const rev = Number(r.revision);
   return {
     match_id: r.match_id,
     home_score: home,
     away_score: away,
     minute: typeof r.minute === "string" ? r.minute : undefined,
     status,
+    revision: Number.isFinite(rev) && rev > 0 ? rev : undefined,
     updated_at: typeof r.updated_at === "string" ? r.updated_at : undefined,
   };
 }
@@ -360,6 +364,7 @@ export function parseSSEEvent(value: unknown): SSEEvent | null {
   const home = Number(r.home_score);
   const away = Number(r.away_score);
   if (!Number.isFinite(home) || !Number.isFinite(away)) return null;
+  const rev = Number(r.revision);
   return {
     event_id: typeof r.event_id === "string" ? r.event_id : undefined,
     match_id: r.match_id,
@@ -370,5 +375,6 @@ export function parseSSEEvent(value: unknown): SSEEvent | null {
     side: r.side === "home" || r.side === "away" ? r.side : undefined,
     player_name: typeof r.player_name === "string" ? r.player_name : undefined,
     detail: typeof r.detail === "string" ? r.detail : undefined,
+    revision: Number.isFinite(rev) && rev > 0 ? rev : undefined,
   };
 }

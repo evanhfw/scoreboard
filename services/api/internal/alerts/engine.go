@@ -23,15 +23,22 @@ const (
 
 // Engine consumes match events and delivers matching VIP WA alerts.
 type Engine struct {
-	q     *alertsdb.Queries
-	bus   *eventbus.Bus
-	waha  *WAHAClient
-	dedup Deduper
-	log   *slog.Logger
+	q       *alertsdb.Queries
+	outbox  OutboxStore
+	bus     *eventbus.Bus
+	waha    *WAHAClient
+	dedup   Deduper
+	metrics *eventbus.OpsStats
+	log     *slog.Logger
 
-	now    func() time.Time
-	tick   time.Duration
-	window time.Duration
+	now         func() time.Time
+	tick        time.Duration
+	outboxEvery time.Duration
+	window      time.Duration
+	baseBackoff time.Duration
+	maxBackoff  time.Duration
+	maxAttempts int32
+	jitter      func(max time.Duration) time.Duration
 }
 
 // NewEngine builds an engine. q or dedup may be nil; sends are then skipped.
@@ -39,19 +46,39 @@ func NewEngine(q *alertsdb.Queries, bus *eventbus.Bus, waha *WAHAClient, dedup D
 	if log == nil {
 		log = slog.Default()
 	}
+	var outbox OutboxStore
+	if q != nil {
+		outbox = q
+	}
 	return &Engine{
-		q:      q,
-		bus:    bus,
-		waha:   waha,
-		dedup:  dedup,
-		log:    log,
-		now:    time.Now,
-		tick:   kickoffTick,
-		window: kickoffWindow,
+		q:           q,
+		outbox:      outbox,
+		bus:         bus,
+		waha:        waha,
+		dedup:       dedup,
+		log:         log,
+		now:         time.Now,
+		tick:        kickoffTick,
+		outboxEvery: outboxTick,
+		window:      kickoffWindow,
+		baseBackoff: defaultBaseBackoff,
+		maxBackoff:  defaultMaxBackoff,
+		maxAttempts: defaultMaxAttempts,
+		jitter:      defaultJitter,
 	}
 }
 
-// Run consumes eventbus publications and polls upcoming kickoffs until ctx ends.
+// SetOutbox overrides the outbox persistence store (nil falls back to direct notify).
+func (e *Engine) SetOutbox(outbox OutboxStore) {
+	e.outbox = outbox
+}
+
+// SetMetrics attaches operational metrics for pending alert age reporting.
+func (e *Engine) SetMetrics(m *eventbus.OpsStats) {
+	e.metrics = m
+}
+
+// Run consumes eventbus publications, polls upcoming kickoffs, and drains the outbox until ctx ends.
 func (e *Engine) Run(ctx context.Context) {
 	if e.bus == nil {
 		<-ctx.Done()
@@ -65,7 +92,11 @@ func (e *Engine) Run(ctx context.Context) {
 	ticker := time.NewTicker(e.tick)
 	defer ticker.Stop()
 
+	outboxTicker := time.NewTicker(e.outboxEvery)
+	defer outboxTicker.Stop()
+
 	e.checkKickoffs(ctx)
+	e.ProcessOutboxOnce(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -82,6 +113,8 @@ func (e *Engine) Run(ctx context.Context) {
 			e.handleState(ctx, st)
 		case <-ticker.C:
 			e.checkKickoffs(ctx)
+		case <-outboxTicker.C:
+			e.ProcessOutboxOnce(ctx)
 		}
 	}
 }
@@ -105,8 +138,9 @@ func (e *Engine) handleEvent(ctx context.Context, ev eventbus.MatchEventOccurred
 		if inQuietHours(e.now(), rule.QuietStart, rule.QuietEnd) {
 			continue
 		}
-		e.notify(ctx, rule, ev.MatchID, eventKey(ev), goalText(ev))
+		e.enqueueOrNotify(ctx, rule, ev.MatchID, eventKey(ev), goalText(ev), nil)
 	}
+	e.ProcessOutboxOnce(ctx)
 }
 
 func (e *Engine) handleState(ctx context.Context, st eventbus.MatchStateUpdated) {
@@ -128,8 +162,9 @@ func (e *Engine) handleState(ctx context.Context, st eventbus.MatchStateUpdated)
 		if inQuietHours(e.now(), rule.QuietStart, rule.QuietEnd) {
 			continue
 		}
-		e.notify(ctx, rule, st.MatchID, "draw75", drawText(st))
+		e.enqueueOrNotify(ctx, rule, st.MatchID, "draw75", drawText(st), nil)
 	}
+	e.ProcessOutboxOnce(ctx)
 }
 
 func (e *Engine) checkKickoffs(ctx context.Context) {
@@ -164,9 +199,11 @@ func (e *Engine) checkKickoffs(ctx context.Context) {
 			if !e.ruleTargets(ctx, rule, m.HomeTeamID, m.AwayTeamID, m.ID, m.IsBigMatch) {
 				continue
 			}
-			e.notify(ctx, rule, m.ID, "kickoff15", kickoffText(m))
+			expiresAt := m.KickoffAt
+			e.enqueueOrNotify(ctx, rule, m.ID, "kickoff15", kickoffText(m), &expiresAt)
 		}
 	}
+	e.ProcessOutboxOnce(ctx)
 }
 
 // ruleTargets resolves the rule's target type against one match.
@@ -201,12 +238,12 @@ func (e *Engine) userFavorite(ctx context.Context, userID uuid.UUID, teamID stri
 	return found
 }
 
-func (e *Engine) notify(ctx context.Context, rule alertsdb.WaAlertRule, matchID, eventKey, text string) {
+func (e *Engine) notify(ctx context.Context, rule alertsdb.WaAlertRule, matchID, evKey, text string) {
 	if e.waha == nil {
 		return
 	}
+	key := DedupKey(rule.ID, matchID, evKey)
 	if e.dedup != nil {
-		key := DedupKey(rule.ID, matchID, eventKey)
 		claimed, err := e.dedup.Claim(ctx, key, dedupTTL)
 		if err != nil {
 			e.log.Warn("wa_dedup_failed", "rule_id", rule.ID, "err", err)
@@ -216,7 +253,7 @@ func (e *Engine) notify(ctx context.Context, rule alertsdb.WaAlertRule, matchID,
 			return
 		}
 	}
-	if err := e.waha.SendText(ctx, rule.PhoneE164, text); err != nil {
+	if err := e.waha.SendTextWithIdempotency(ctx, rule.PhoneE164, text, key); err != nil {
 		e.log.Warn("waha_send_failed", "rule_id", rule.ID, "match_id", matchID, "err", err)
 	}
 }

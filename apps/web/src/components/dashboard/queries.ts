@@ -16,6 +16,7 @@ import type {
   WAAlertRule,
 } from "@/lib/types";
 import { useUI } from "@/stores/ui";
+import { mergeMatchDetailRevision, mergeMatchListRevision } from "./revision";
 
 export function useMe() {
   return useQuery({
@@ -36,6 +37,8 @@ export function useMatches(date?: string, status?: string) {
     enabled: Boolean(date || status),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+    structuralSharing: (oldData, newData) =>
+      mergeMatchListRevision(oldData as Match[] | undefined, newData as Match[]),
     queryFn: () => api<{ matches: Match[] }>(`/api/v1/matches${qs ? `?${qs}` : ""}`).then((r) => r.matches),
   });
 }
@@ -45,6 +48,8 @@ export function useMatch(id: string) {
     queryKey: ["match", id],
     queryFn: () => api<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`),
     enabled: Boolean(id),
+    structuralSharing: (oldData, newData) =>
+      mergeMatchDetailRevision(oldData as MatchDetail | undefined, newData as MatchDetail),
     refetchInterval: (query) => (query.state.data?.match.status === "FINISHED" ? false : 30_000),
   });
 }
@@ -54,6 +59,8 @@ export function usePinResults(ids: string[]) {
     queries: ids.map((id) => ({
       queryKey: ["match", id],
       queryFn: () => api<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`),
+      structuralSharing: (oldData: unknown, newData: unknown) =>
+        mergeMatchDetailRevision(oldData as MatchDetail | undefined, newData as MatchDetail),
       staleTime: 30_000,
       refetchInterval: 60_000,
     })),

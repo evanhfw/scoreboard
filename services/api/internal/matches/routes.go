@@ -34,15 +34,29 @@ type Deps struct {
 type handler struct {
 	q   *matchesdb.Queries
 	rdb *goredis.Client
+	now func() time.Time
 }
 
 // RegisterRoutes mounts /matches, /matches/{id}, /matches/{id}/ics and /search on r.
 func RegisterRoutes(r chi.Router, deps Deps) {
-	h := &handler{q: matchesdb.New(deps.Pool), rdb: deps.Redis}
+	h := &handler{q: matchesdb.New(deps.Pool), rdb: deps.Redis, now: time.Now}
 	r.Get("/matches", h.list)
 	r.Get("/matches/{id}", h.get)
 	r.Get("/matches/{id}/ics", h.getICS)
 	r.Get("/search", h.search)
+}
+
+// DetailCacheKey returns the Redis cache key for a single match detail payload.
+func DetailCacheKey(id string) string {
+	return "matches:detail:v2:" + id
+}
+
+// InvalidateMatchDetail removes the cached detail payload for a committed match update.
+func InvalidateMatchDetail(ctx context.Context, rdb *goredis.Client, id string) {
+	if rdb == nil || id == "" {
+		return
+	}
+	_ = rdb.Del(ctx, DetailCacheKey(id)).Err()
 }
 
 type teamRef struct {
@@ -62,6 +76,7 @@ type leagueRef struct {
 type matchOut struct {
 	HomeRedCards   int64           `json:"home_red_cards,omitempty"`
 	AwayRedCards   int64           `json:"away_red_cards,omitempty"`
+	Revision       int64           `json:"revision"`
 	ID             string          `json:"id"`
 	LeagueID       string          `json:"league_id"`
 	HomeTeamID     string          `json:"home_team_id"`
@@ -94,14 +109,46 @@ func matchLocation(name string) (*time.Location, error) {
 	return time.LoadLocation(name)
 }
 
+func (h *handler) currentTime() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
+
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	loc, err := matchLocation(r.URL.Query().Get("tz"))
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_timezone", "tz must be an IANA time zone")
 		return
 	}
-	dateRaw := r.URL.Query().Get("date")
-	now := time.Now().In(loc)
+	dateRaw := strings.TrimSpace(r.URL.Query().Get("date"))
+	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
+	if status != "" && !validStatuses[status] {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_status", "unknown match status")
+		return
+	}
+	league := strings.TrimSpace(r.URL.Query().Get("league"))
+
+	// Undated status=LIVE returns all currently live fixtures across kickoff dates,
+	// uncached so a stale list response never masks a committed score update.
+	if dateRaw == "" && status == "LIVE" {
+		rows, err := h.q.ListLiveMatches(r.Context(), league)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load live matches")
+			return
+		}
+		out := struct {
+			Matches []matchOut `json:"matches"`
+		}{Matches: make([]matchOut, 0, len(rows))}
+		for _, row := range rows {
+			out.Matches = append(out.Matches, matchFromListRow(row))
+		}
+		httpx.WriteJSON(w, http.StatusOK, out)
+		return
+	}
+
+	now := h.currentTime().In(loc)
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 	if dateRaw != "" {
 		parsed, err := time.ParseInLocation("2006-01-02", dateRaw, loc)
@@ -111,14 +158,8 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		day = parsed
 	}
-	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
-	if status != "" && !validStatuses[status] {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_status", "unknown match status")
-		return
-	}
-	league := strings.TrimSpace(r.URL.Query().Get("league"))
 
-	key := "matches:list:v2:" + loc.String() + ":" + day.Format("2006-01-02") + ":" + league + ":" + status
+	key := "matches:list:v3:" + loc.String() + ":" + day.Format("2006-01-02") + ":" + league + ":" + status
 	if raw, ok := h.cacheGet(r.Context(), key); ok {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		_, _ = w.Write(raw)
@@ -146,7 +187,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	key := "matches:detail:v1:" + id
+	key := DetailCacheKey(id)
 	if raw, ok := h.cacheGet(r.Context(), key); ok {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		_, _ = w.Write(raw)
@@ -308,7 +349,8 @@ func matchFromListRow(row matchesdb.ListMatchesRow) matchOut {
 		KickoffAt: row.KickoffAt, Status: row.Status, Minute: row.Minute,
 		HomeScore: int(row.HomeScore), AwayScore: int(row.AwayScore),
 		HomeRedCards: row.HomeRedCards, AwayRedCards: row.AwayRedCards,
-		Stadium: row.Stadium, Referee: row.Referee, IsBigMatch: row.IsBigMatch,
+		Revision: row.Revision,
+		Stadium:  row.Stadium, Referee: row.Referee, IsBigMatch: row.IsBigMatch,
 		HomeTeam:       teamRef{ID: row.HomeTeamID, Name: row.HomeName, ShortName: row.HomeShortName, LogoURL: row.HomeLogoUrl},
 		AwayTeam:       teamRef{ID: row.AwayTeamID, Name: row.AwayName, ShortName: row.AwayShortName, LogoURL: row.AwayLogoUrl},
 		League:         leagueRef{ID: row.LeagueID, Name: row.LeagueName, LogoURL: row.LeagueLogoUrl, BroadcastLabel: row.BroadcastLabel},
@@ -325,7 +367,8 @@ func matchFromGetRow(row matchesdb.GetMatchRow) matchOut {
 		KickoffAt: row.KickoffAt, Status: row.Status, Minute: row.Minute,
 		HomeScore: int(row.HomeScore), AwayScore: int(row.AwayScore),
 		HomeRedCards: row.HomeRedCards, AwayRedCards: row.AwayRedCards,
-		Stadium: row.Stadium, Referee: row.Referee, IsBigMatch: row.IsBigMatch,
+		Revision: row.Revision,
+		Stadium:  row.Stadium, Referee: row.Referee, IsBigMatch: row.IsBigMatch,
 		HomeTeam:       teamRef{ID: row.HomeTeamID, Name: row.HomeName, ShortName: row.HomeShortName, LogoURL: row.HomeLogoUrl},
 		AwayTeam:       teamRef{ID: row.AwayTeamID, Name: row.AwayName, ShortName: row.AwayShortName, LogoURL: row.AwayLogoUrl},
 		League:         leagueRef{ID: row.LeagueID, Name: row.LeagueName, LogoURL: row.LeagueLogoUrl, BroadcastLabel: row.BroadcastLabel},

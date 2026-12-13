@@ -37,6 +37,7 @@ export interface Match {
   minute: string;
   home_score: number;
   away_score: number;
+  revision?: number;
   stadium: string;
   referee: string;
   is_big_match: boolean;
@@ -193,6 +194,7 @@ export interface SSEEventPayload {
   player_name?: string;
   detail?: string;
   status?: MatchStatus;
+  revision?: number;
   is_big_match?: boolean;
   occurred_at?: string;
   updated_at?: string;

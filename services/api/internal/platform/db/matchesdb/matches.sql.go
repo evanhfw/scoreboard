@@ -116,7 +116,7 @@ const getMatch = `-- name: GetMatch :one
 SELECT
     m.id, m.league_id, m.home_team_id, m.away_team_id, m.kickoff_at, m.status, m.minute,
     m.home_score, m.away_score, m.stadium, m.referee, m.is_big_match,
-    m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
+    m.stats_json, m.lineups_json, m.momentum_json, m.revision, m.updated_at,
     h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
     a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
     l.name AS league_name, l.broadcast_label, l.logo_url AS league_logo_url,
@@ -145,6 +145,7 @@ type GetMatchRow struct {
 	StatsJson      []byte    `json:"stats_json"`
 	LineupsJson    []byte    `json:"lineups_json"`
 	MomentumJson   []byte    `json:"momentum_json"`
+	Revision       int64     `json:"revision"`
 	UpdatedAt      time.Time `json:"updated_at"`
 	HomeName       string    `json:"home_name"`
 	HomeShortName  string    `json:"home_short_name"`
@@ -178,6 +179,7 @@ func (q *Queries) GetMatch(ctx context.Context, id string) (GetMatchRow, error) 
 		&i.StatsJson,
 		&i.LineupsJson,
 		&i.MomentumJson,
+		&i.Revision,
 		&i.UpdatedAt,
 		&i.HomeName,
 		&i.HomeShortName,
@@ -309,7 +311,7 @@ const listMatches = `-- name: ListMatches :many
 SELECT
     m.id, m.league_id, m.home_team_id, m.away_team_id, m.kickoff_at, m.status, m.minute,
     m.home_score, m.away_score, m.stadium, m.referee, m.is_big_match,
-    m.stats_json, m.lineups_json, m.momentum_json, m.updated_at,
+    m.stats_json, m.lineups_json, m.momentum_json, m.revision, m.updated_at,
     h.name AS home_name, h.short_name AS home_short_name, h.logo_url AS home_logo_url,
     a.name AS away_name, a.short_name AS away_short_name, a.logo_url AS away_logo_url,
     l.name AS league_name, l.broadcast_label, l.logo_url AS league_logo_url,
@@ -323,7 +325,7 @@ WHERE m.kickoff_at >= $1
   AND m.kickoff_at < $2
   AND ($3::text = '' OR m.league_id = $3::text)
   AND ($4::text = '' OR m.status = $4::text)
-ORDER BY m.kickoff_at ASC
+ORDER BY m.kickoff_at ASC, m.id ASC
 `
 
 type ListMatchesParams struct {
@@ -349,6 +351,7 @@ type ListMatchesRow struct {
 	StatsJson      []byte    `json:"stats_json"`
 	LineupsJson    []byte    `json:"lineups_json"`
 	MomentumJson   []byte    `json:"momentum_json"`
+	Revision       int64     `json:"revision"`
 	UpdatedAt      time.Time `json:"updated_at"`
 	HomeName       string    `json:"home_name"`
 	HomeShortName  string    `json:"home_short_name"`
@@ -393,6 +396,7 @@ func (q *Queries) ListMatches(ctx context.Context, arg ListMatchesParams) ([]Lis
 			&i.StatsJson,
 			&i.LineupsJson,
 			&i.MomentumJson,
+			&i.Revision,
 			&i.UpdatedAt,
 			&i.HomeName,
 			&i.HomeShortName,
@@ -747,6 +751,18 @@ ON CONFLICT (id) DO UPDATE SET
     stadium = EXCLUDED.stadium,
     referee = EXCLUDED.referee,
     is_big_match = EXCLUDED.is_big_match,
+    revision = CASE
+        WHEN matches.status IS DISTINCT FROM EXCLUDED.status
+          OR matches.minute IS DISTINCT FROM EXCLUDED.minute
+          OR matches.home_score IS DISTINCT FROM EXCLUDED.home_score
+          OR matches.away_score IS DISTINCT FROM EXCLUDED.away_score
+          OR matches.kickoff_at IS DISTINCT FROM EXCLUDED.kickoff_at
+          OR matches.stadium IS DISTINCT FROM EXCLUDED.stadium
+          OR matches.referee IS DISTINCT FROM EXCLUDED.referee
+          OR matches.is_big_match IS DISTINCT FROM EXCLUDED.is_big_match
+        THEN matches.revision + 1
+        ELSE matches.revision
+    END,
     updated_at = NOW()
 `
 

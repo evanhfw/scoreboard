@@ -7,10 +7,28 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 )
+
+// DeliveryError classifies a WAHA send failure for retry/outbox decisions.
+type DeliveryError struct {
+	StatusCode int
+	Transient  bool
+	Ambiguous  bool
+	Err        error
+}
+
+func (e *DeliveryError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return fmt.Sprintf("waha delivery error (status=%d)", e.StatusCode)
+}
+
+func (e *DeliveryError) Unwrap() error { return e.Err }
 
 // WAHAClient talks to an external hosted WAHA instance.
 type WAHAClient struct {
@@ -35,8 +53,13 @@ func NewWAHAClient(baseURL, apiKey, session string, hc *http.Client) *WAHAClient
 
 // SendText sends one WhatsApp text message to a normalized E.164 phone.
 func (c *WAHAClient) SendText(ctx context.Context, phone, text string) error {
+	return c.SendTextWithIdempotency(ctx, phone, text, "")
+}
+
+// SendTextWithIdempotency sends one WhatsApp text message with an optional Idempotency-Key header.
+func (c *WAHAClient) SendTextWithIdempotency(ctx context.Context, phone, text, idempotencyKey string) error {
 	if c == nil || c.baseURL == "" {
-		return errors.New("waha not configured")
+		return &DeliveryError{Transient: false, Err: errors.New("waha not configured")}
 	}
 	body, err := json.Marshal(struct {
 		Session string `json:"session"`
@@ -55,17 +78,33 @@ func (c *WAHAClient) SendText(ctx context.Context, phone, text string) error {
 	if c.apiKey != "" {
 		req.Header.Set("X-Api-Key", c.apiKey)
 	}
+	if idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", idempotencyKey)
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		if isTimeoutErr(err) {
+			return &DeliveryError{Ambiguous: true, Err: err}
+		}
+		return &DeliveryError{Transient: true, Err: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("waha sendText: status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
+		err := fmt.Errorf("waha sendText: status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
+		transient := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests
+		return &DeliveryError{StatusCode: resp.StatusCode, Transient: transient, Err: err}
 	}
 	return nil
+}
+
+func isTimeoutErr(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 // normalizePhone accepts E.164 with optional leading '+'; returns bare digits.

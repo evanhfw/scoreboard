@@ -23,6 +23,9 @@ type Store interface {
 	UpsertTeam(ctx context.Context, arg matchesdb.UpsertTeamParams) error
 	EnsureTeam(ctx context.Context, arg matchesdb.EnsureTeamParams) error
 	UpsertMatch(ctx context.Context, arg matchesdb.UpsertMatchParams) error
+	UpsertMatchReturningRevision(ctx context.Context, arg matchesdb.UpsertMatchParams) (int64, error)
+	BumpMatchRevision(ctx context.Context, id string) (int64, error)
+	ListTrackedLiveMatches(ctx context.Context) ([]matchesdb.TrackedLiveMatchRow, error)
 	UpdateMatchDetails(ctx context.Context, arg matchesdb.UpdateMatchDetailsParams) error
 	UpsertMatchEvent(ctx context.Context, arg matchesdb.UpsertMatchEventParams) error
 	UpsertStanding(ctx context.Context, arg matchesdb.UpsertStandingParams) error
@@ -37,10 +40,14 @@ type Publisher interface {
 
 // Poller runs the adaptive sync-to-Postgres loop.
 type Poller struct {
-	provider FootballDataProvider
-	store    Store
-	bus      Publisher
-	log      *slog.Logger
+	provider        FootballDataProvider
+	store           Store
+	bus             Publisher
+	metrics         *eventbus.OpsStats
+	leader          LeaderElector
+	invalidateMatch func(ctx context.Context, matchID string)
+	txHook          TxCommitHook
+	log             *slog.Logger
 
 	liveEvery     time.Duration
 	upcomingEvery time.Duration
@@ -57,7 +64,7 @@ type Poller struct {
 }
 
 // NewPoller wires the ESPN provider and Postgres store from runtime config.
-func NewPoller(cfg config.Config, pool *pgxpool.Pool, bus *eventbus.Bus, log *slog.Logger) (*Poller, error) {
+func NewPoller(cfg config.Config, pool *pgxpool.Pool, bus Publisher, log *slog.Logger) (*Poller, error) {
 	if pool == nil {
 		return nil, fmt.Errorf("ingestion: nil database pool")
 	}
@@ -70,7 +77,27 @@ func NewPoller(cfg config.Config, pool *pgxpool.Pool, bus *eventbus.Bus, log *sl
 		return nil, err
 	}
 	live, upcoming, idle := durations(cfg)
-	return newPoller(provider, matchesdb.New(pool), bus, live, upcoming, idle, log), nil
+	return newPoller(provider, newPGStore(pool), bus, live, upcoming, idle, log), nil
+}
+
+// SetMetrics attaches operational poll/write metrics.
+func (p *Poller) SetMetrics(m *eventbus.OpsStats) {
+	p.metrics = m
+}
+
+// SetLeaderElector restricts polling to the single active leader replica.
+func (p *Poller) SetLeaderElector(l LeaderElector) {
+	p.leader = l
+}
+
+// SetMatchInvalidator invalidates cached match details immediately after commit.
+func (p *Poller) SetMatchInvalidator(fn func(ctx context.Context, matchID string)) {
+	p.invalidateMatch = fn
+}
+
+// SetTxCommitHook registers an atomic in-transaction hook (e.g. WA alert outbox writes).
+func (p *Poller) SetTxCommitHook(fn TxCommitHook) {
+	p.txHook = fn
 }
 
 func durations(cfg config.Config) (live, upcoming, idle time.Duration) {
@@ -109,8 +136,15 @@ func newPoller(provider FootballDataProvider, store Store, bus Publisher, live, 
 
 // Run polls immediately, then adapts the interval to observed match activity until ctx is done.
 func (p *Poller) Run(ctx context.Context) {
-	live, upcoming := p.pollOnce(ctx)
-	timer := time.NewTimer(p.intervalFor(live, upcoming))
+	defer func() {
+		if p.leader != nil {
+			relCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = p.leader.Release(relCtx)
+		}
+	}()
+
+	timer := time.NewTimer(p.step(ctx))
 	defer timer.Stop()
 
 	for {
@@ -118,8 +152,7 @@ func (p *Poller) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			live, upcoming = p.pollOnce(ctx)
-			timer.Reset(p.intervalFor(live, upcoming))
+			timer.Reset(p.step(ctx))
 		}
 	}
 }
@@ -145,15 +178,29 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 		}
 	}
 
+	trackedByLeague := make(map[string]map[string]matchesdb.TrackedLiveMatchRow)
+	if tracked, err := p.store.ListTrackedLiveMatches(ctx); err != nil {
+		p.log.Warn("ingestion_list_tracked_live_failed", "err", err)
+	} else {
+		for _, row := range tracked {
+			if trackedByLeague[row.LeagueID] == nil {
+				trackedByLeague[row.LeagueID] = make(map[string]matchesdb.TrackedLiveMatchRow)
+			}
+			trackedByLeague[row.LeagueID][row.ID] = row
+		}
+	}
+
 	teams := make(map[string]TeamInfo)
 	okCount, failCount := 0, 0
 	for _, league := range p.provider.Leagues() {
 		if ctx.Err() != nil {
 			return false, false
 		}
-		sb, err := fetchWithGroup(&p.group, "scoreboard:"+league.ID, func() (Scoreboard, error) {
-			return p.provider.FetchScoreboard(ctx, league.ID, now)
-		})
+		pollStart := time.Now()
+		sb, err := p.fetchLeagueScoreboards(ctx, league, now, trackedByLeague[league.ID])
+		if p.metrics != nil {
+			p.metrics.RecordPoll(league.ID, time.Since(pollStart), err == nil, now)
+		}
 		if err != nil {
 			failCount++
 			p.log.Warn("ingestion_scoreboard_failed", "league", league.ID, "err", err)
@@ -180,48 +227,61 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 		}
 
 		for _, m := range sb.Matches {
-			if m.KickoffAt.In(wib).Format("2006-01-02") == today {
-				switch m.Status {
-				case "LIVE":
-					live = true
-					upcoming = true
-				case "UPCOMING":
+			// Stay on live cadence for ANY live fixture regardless of kickoff calendar day.
+			switch m.Status {
+			case "LIVE":
+				live = true
+				upcoming = true
+			case "UPCOMING":
+				if m.KickoffAt.In(wib).Format("2006-01-02") == today || m.KickoffAt.Sub(now) <= 24*time.Hour {
 					upcoming = true
 				}
 			}
-			p.upsertTeams(ctx, m)
+
 			teams[m.HomeTeam.ID] = withLeague(m.HomeTeam, league.ID)
 			teams[m.AwayTeam.ID] = withLeague(m.AwayTeam, league.ID)
-			if err := p.store.UpsertMatch(ctx, matchesdb.UpsertMatchParams{
-				ID:         m.ID,
-				LeagueID:   m.LeagueID,
-				HomeTeamID: m.HomeTeam.ID,
-				AwayTeamID: m.AwayTeam.ID,
-				KickoffAt:  m.KickoffAt,
-				Status:     m.Status,
-				Minute:     m.Minute,
-				HomeScore:  int32(m.HomeScore),
-				AwayScore:  int32(m.AwayScore),
-				Stadium:    m.Stadium,
-				Referee:    m.Referee,
-				IsBigMatch: m.IsBigMatch,
-			}); err != nil {
-				p.log.Warn("ingestion_upsert_match_failed", "match", m.ID, "err", err)
-			}
 
-			snap := snapshotFromMatch(m)
+			// Fetch provider summary BEFORE opening a database transaction.
+			var details MatchDetails
+			summaryOK := false
 			if p.needsSummary(m) {
-				details, err := fetchWithGroup(&p.group, "summary:"+m.ID, func() (MatchDetails, error) {
+				fetched, err := fetchWithGroup(&p.group, "summary:"+m.ID, func() (MatchDetails, error) {
 					return p.provider.FetchMatchSummary(ctx, league.ID, m.ID)
 				})
 				if err != nil {
 					p.log.Warn("ingestion_summary_failed", "match", m.ID, "err", err)
 				} else {
-					p.applyDetails(ctx, m, details, &snap)
-					p.summarized[m.ID] = m.Status
+					details = fetched
+					summaryOK = true
 				}
 			}
+
+			snap, committedEvents, committedState, err := p.commitMatch(ctx, m, details, summaryOK, now)
+			if err != nil {
+				if p.metrics != nil {
+					p.metrics.IncFailedWrite()
+				}
+				p.log.Warn("ingestion_commit_match_failed", "match", m.ID, "err", err)
+				continue
+			}
+
 			current[m.ID] = snap
+			if summaryOK {
+				p.summarized[m.ID] = m.Status
+			}
+
+			if p.invalidateMatch != nil && (len(committedEvents) > 0 || committedState != nil || summaryOK) {
+				p.invalidateMatch(ctx, m.ID)
+			}
+
+			if p.bus != nil {
+				for _, ev := range committedEvents {
+					p.bus.PublishEvent(ev)
+				}
+				if committedState != nil {
+					p.bus.PublishState(*committedState)
+				}
+			}
 		}
 	}
 
@@ -235,13 +295,6 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 		p.syncRosters(ctx, teams, now)
 	}
 
-	events, states := diffSnapshots(p.prev, current, now)
-	for _, ev := range events {
-		p.bus.PublishEvent(ev)
-	}
-	for _, st := range states {
-		p.bus.PublishState(st)
-	}
 	p.prev = current
 	return live, upcoming
 }

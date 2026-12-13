@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { subscribeSSE } from "@/lib/api";
 import type { Match, MatchDetail } from "@/lib/types";
 import { parseSSEEvent, parseSSEState, type SSEEvent, type SSEState } from "./format";
+import { applySSEStateRevision } from "./revision";
 
 // Share one connection across fixtures, match detail, pins and the wall.
 export function MatchStream() {
@@ -15,16 +16,7 @@ export function MatchStream() {
     let disconnect: (() => void) | undefined;
     let timer: number | undefined;
     function apply(s: SSEState, event?: SSEEvent) {
-      const update = (m: Match): Match =>
-        m.id !== s.match_id
-          ? m
-          : {
-              ...m,
-              home_score: s.home_score,
-              away_score: s.away_score,
-              status: s.status ?? m.status,
-              minute: event ? m.minute : (s.minute ?? m.minute),
-            };
+      const update = (m: Match): Match => applySSEStateRevision(m, s, Boolean(event));
       client.setQueriesData<Match[]>(
         {
           queryKey: ["matches"],
@@ -34,6 +26,11 @@ export function MatchStream() {
       );
       client.setQueryData<MatchDetail>(["match", s.match_id], (old) => {
         if (!old) return old;
+        const curRev = old.match.revision ?? 0;
+        const incRev = s.revision ?? 0;
+        if (curRev > 0 && incRev > 0 && incRev < curRev) {
+          return old;
+        }
         const match = update(old.match);
         const events = old.events;
         if (!event?.event_type || !event.side) return { ...old, match };
@@ -89,6 +86,9 @@ export function MatchStream() {
           match: (raw) => {
             const e = parseSSEEvent(raw);
             if (e) apply(e, e);
+          },
+          resync: () => {
+            for (const key of ["matches", "match"]) void client.invalidateQueries({ queryKey: [key] });
           },
         },
         (ok) => {

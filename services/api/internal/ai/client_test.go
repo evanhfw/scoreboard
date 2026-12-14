@@ -55,3 +55,24 @@ func TestNewClientDisabledWithoutBaseURL(t *testing.T) {
 		t.Fatal("expected nil client without base URL")
 	}
 }
+
+func TestOpenCodeGoHeaders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/openai/v1/chat/completions" || r.Header.Get("x-opencode-session") == "" || r.UserAgent() != "Scoreboard/1.0 (football analytics)" {
+			t.Error("missing OpenCode request metadata")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"s1","object":"chat.completion","model":"test","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	defer srv.Close()
+	cfg := config.Config{LLMBaseURL: srv.URL + "/openai/v1/", LLMModel: "test", LLMTimeout: 5 * time.Second}
+	c := NewClient(cfg)
+	if len(c.conversationOptions()) != 0 {
+		t.Fatal("unrelated providers must not receive OpenCode headers")
+	}
+	cfg.LLMBaseURL = "https://opencode.ai/inference/go/openai/v1/"
+	c.openCodeGo = NewClient(cfg).openCodeGo
+	if got, err := c.Complete(context.Background(), "sys", "test"); err != nil || got != "ok" {
+		t.Fatalf("reply %q err %v", got, err)
+	}
+}

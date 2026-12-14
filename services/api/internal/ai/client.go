@@ -18,6 +18,7 @@ var ErrUnavailable = errors.New("ai_unavailable")
 
 // Client is a thin wrapper over the OpenAI-compatible chat completions API.
 type Client struct {
+	record     func(bool)
 	api        openai.Client
 	model      string
 	openCodeGo bool
@@ -58,6 +59,12 @@ func (c *Client) Complete(ctx context.Context, system, user string) (string, err
 	if c == nil {
 		return "", ErrUnavailable
 	}
+	success := false
+	defer func() {
+		if c.record != nil && ctx.Err() != context.Canceled {
+			c.record(success)
+		}
+	}()
 	res, err := c.api.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Model: c.model,
 		Messages: []openai.ChatCompletionMessageParamUnion{
@@ -71,7 +78,12 @@ func (c *Client) Complete(ctx context.Context, system, user string) (string, err
 	if len(res.Choices) == 0 {
 		return "", errors.New("llm returned no choices")
 	}
-	return res.Choices[0].Message.Content, nil
+	content := res.Choices[0].Message.Content
+	if strings.TrimSpace(content) == "" {
+		return "", errors.New("empty completion")
+	}
+	success = true
+	return content, nil
 }
 
 // Stream runs a streaming completion and calls onToken for every text delta.
@@ -96,18 +108,27 @@ func (c *Client) StreamWithLimit(ctx context.Context, system, user string, maxTo
 	}
 	stream := c.api.Chat.Completions.NewStreaming(ctx, params, c.conversationOptions()...)
 	defer func() { _ = stream.Close() }()
+	received := false
 	for stream.Next() {
 		chunk := stream.Current()
 		if len(chunk.Choices) == 0 {
 			continue
 		}
 		if token := chunk.Choices[0].Delta.Content; token != "" {
+			received = received || strings.TrimSpace(token) != ""
 			if err := onToken(token); err != nil {
 				return err
 			}
 		}
 	}
-	return stream.Err()
+	err := stream.Err()
+	if err == nil && !received {
+		err = errors.New("empty completion stream")
+	}
+	if c.record != nil && ctx.Err() != context.Canceled {
+		c.record(err == nil)
+	}
+	return err
 }
 
 // extractContent turns an LLM reply into plain content. It strips markdown code

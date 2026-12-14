@@ -49,6 +49,10 @@ panel("Failed polls · 15 min", (12,28,12,9),'sum by(environment) (increase(rond
 panel("Failed database writes · 15 min",(0,37,12,7),'increase(rondo_db_failed_writes_total{'+env+'}[15m])','{{environment}}','timeseries')
 panel("Dropped live events · 15 min",(12,37,12,7),'increase(rondo_sse_dropped_messages_total{'+env+'}[15m])','{{environment}}','timeseries')
 panel("Time since last successful check", (0,44,24,8),'time() - scoreboard_probe_last_success_timestamp_seconds{environment=~"${environment:regex}|shared"}','{{environment}} / {{service}} / {{route}}','timeseries','s',desc="Routes without a successful observation have no series.")
+panel("AI provider calls · 1 hour", (0,52,12,8),'sum by(environment,result) (increase(scoreboard_ai_requests_total{'+env+'}[1h]))','{{environment}} / {{result}}','timeseries',desc="Live provider calls including streaming. Cache hits excluded.")
+panel("Time since last AI success", (12,52,12,8),'time() - (scoreboard_ai_last_success_timestamp_seconds{'+env+'} > 0)','{{environment}}','timeseries','s',desc="No series until a successful response since API start.")
+panel("AI configuration", (0,60,12,4),'scoreboard_ai_enabled{'+env+'}','{{environment}}')
+panel("Time since last AI failure", (12,60,12,6),'time() - (scoreboard_ai_last_failure_timestamp_seconds{'+env+'} > 0)','{{environment}}','timeseries','s')
 print(json.dumps({"uid":"scoreboard-health","title":"Scoreboard · Service health","schemaVersion":39,
  "tags":["scoreboard","operations"],"refresh":"30s","timezone":"browser","time":{"from":"now-6h","to":"now"},
  "templating":{"list":[{"name":"environment","type":"custom","label":"Environment","multi":True,

@@ -16,15 +16,17 @@ import (
 
 	"github.com/pitchpulse/api/internal/auth"
 	"github.com/pitchpulse/api/internal/platform/config"
+	"github.com/pitchpulse/api/internal/platform/eventbus"
 	"github.com/pitchpulse/api/internal/platform/httpx"
 )
 
 // Deps are the shared platform dependencies required by the AI routes.
 type Deps struct {
-	Pool   *pgxpool.Pool
-	Redis  *goredis.Client
-	Config config.Config
-	Logger *slog.Logger
+	Metrics *eventbus.OpsStats
+	Pool    *pgxpool.Pool
+	Redis   *goredis.Client
+	Config  config.Config
+	Logger  *slog.Logger
 }
 
 // RegisterRoutes mounts the AI endpoints under /api/v1/ai.
@@ -38,6 +40,10 @@ func RegisterRoutes(r chi.Router, deps Deps) {
 		limiter: newRateLimiter(rdb),
 		cfg:     deps.Config,
 		log:     deps.Logger,
+	}
+	deps.Metrics.SetAIEnabled(h.svc.Available())
+	if h.svc.llm != nil {
+		h.svc.llm.record = deps.Metrics.RecordAI
 	}
 	r.Route("/api/v1/ai", func(r chi.Router) {
 		r.Get("/matches/{id}/preview", h.preview)

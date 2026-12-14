@@ -19,6 +19,11 @@ type leaguePollStat struct {
 
 // OpsStats tracks low-cardinality operational metrics without user or match IDs.
 type OpsStats struct {
+	aiEnabled         atomic.Bool
+	aiOK              atomic.Uint64
+	aiFailed          atomic.Uint64
+	aiSuccessAt       atomic.Int64
+	aiFailureAt       atomic.Int64
 	mu                sync.RWMutex
 	polls             map[string]*leaguePollStat
 	failedWrites      atomic.Uint64
@@ -30,6 +35,26 @@ type OpsStats struct {
 func NewOpsStats() *OpsStats {
 	return &OpsStats{
 		polls: make(map[string]*leaguePollStat),
+	}
+}
+
+func (r *OpsStats) SetAIEnabled(enabled bool) {
+	if r != nil {
+		r.aiEnabled.Store(enabled)
+	}
+}
+
+// RecordAI tracks actual provider completions. Cached summaries never call it.
+func (r *OpsStats) RecordAI(success bool) {
+	if r == nil {
+		return
+	}
+	if success {
+		r.aiOK.Add(1)
+		r.aiSuccessAt.Store(time.Now().Unix())
+	} else {
+		r.aiFailed.Add(1)
+		r.aiFailureAt.Store(time.Now().Unix())
 	}
 }
 
@@ -118,6 +143,15 @@ func (r *OpsStats) Render() string {
 	b.WriteString("# TYPE rondo_wa_alert_oldest_pending_age_seconds gauge\n")
 	fmt.Fprintf(&b, "rondo_wa_alert_oldest_pending_age_seconds %d\n", r.oldestAlertAgeSec.Load())
 
+	enabled := 0
+	if r.aiEnabled.Load() {
+		enabled = 1
+	}
+	fmt.Fprintf(&b, "scoreboard_ai_enabled %d\n", enabled)
+	fmt.Fprintf(&b, "scoreboard_ai_requests_total{result=\"success\"} %d\n", r.aiOK.Load())
+	fmt.Fprintf(&b, "scoreboard_ai_requests_total{result=\"failure\"} %d\n", r.aiFailed.Load())
+	fmt.Fprintf(&b, "scoreboard_ai_last_success_timestamp_seconds %d\n", r.aiSuccessAt.Load())
+	fmt.Fprintf(&b, "scoreboard_ai_last_failure_timestamp_seconds %d\n", r.aiFailureAt.Load())
 	return b.String()
 }
 

@@ -65,6 +65,26 @@ def checks():
         yield ("production", "waha_http", "direct"), os.environ["WAHA_BASE_URL"].rstrip("/") + "/health", lambda c, b: c in (200, 401), ""
 
 
+def ai_status(env, now):
+    try:
+        code, body = fetch(f"http://127.0.0.1:{ENVS[env][0]}/metrics")
+        if code != 200:
+            return "unknown"
+        values = dict(re.findall(r'^scoreboard_ai_(\w+) (\d+)$', body.decode(), re.M))
+        if "enabled" not in values:
+            # Production before the metrics release has no LLM configured.
+            return "off" if env == "production" else "unknown"
+        if values["enabled"] == "0":
+            return "off"
+        success = int(values["last_success_timestamp_seconds"])
+        failure = int(values["last_failure_timestamp_seconds"])
+        if now - max(success, failure) > 3600:
+            return "unknown"
+        return "ok" if success > failure else "degraded"
+    except (KeyError, ValueError, OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
 def summary(env, results, now):
     def local(name):
         return results[env, name, "local"][0]
@@ -76,6 +96,7 @@ def summary(env, results, now):
     scores = source("espn_scores", "proxy")
     stats = source("espn_stats", "direct")
     return {"checked": now, "services": {
+        "AI analysis": ai_status(env, now),
         "Website": "ok" if local("web") else "down",
         "Match schedules": "down" if not api else "ok" if local("redis") else "degraded",
         "Live scores": "down" if not api else "ok" if scores and local("sync") else "degraded",

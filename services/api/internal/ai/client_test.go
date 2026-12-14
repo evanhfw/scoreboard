@@ -39,11 +39,16 @@ func TestClientStreamParsesSSE(t *testing.T) {
 	}
 
 	var got string
+	var recorded bool
+	client.record = func(ok bool) { recorded = ok }
 	if err := client.Stream(context.Background(), "sys", "user", func(token string) error {
 		got += token
 		return nil
 	}); err != nil {
 		t.Fatalf("stream: %v", err)
+	}
+	if !recorded {
+		t.Fatal("stream success not recorded")
 	}
 	if got != "Persija menang" {
 		t.Fatalf("tokens = %q, want %q", got, "Persija menang")
@@ -74,5 +79,20 @@ func TestOpenCodeGoHeaders(t *testing.T) {
 	c.openCodeGo = NewClient(cfg).openCodeGo
 	if got, err := c.Complete(context.Background(), "sys", "test"); err != nil || got != "ok" {
 		t.Fatalf("reply %q err %v", got, err)
+	}
+}
+
+func TestCompletionRecordsProviderOutcome(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":""}}]}`)
+	}))
+	defer srv.Close()
+	client := NewClient(config.Config{LLMBaseURL: srv.URL, LLMModel: "test", LLMTimeout: 5 * time.Second})
+	var outcomes []bool
+	client.record = func(ok bool) { outcomes = append(outcomes, ok) }
+	_, err := client.Complete(context.Background(), "sys", "test")
+	if err == nil || len(outcomes) != 1 || outcomes[0] {
+		t.Fatalf("empty reply must fail: %v", outcomes)
 	}
 }

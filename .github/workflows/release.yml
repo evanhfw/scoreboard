@@ -98,7 +98,9 @@ jobs:
 
   deploy:
     name: deploy to sumo-jkt
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && github.event.repository.private &&
+      vars.SCOREBOARD_DEPLOY_TRANSPORT != 'tailscale'
     needs: publish
     runs-on: [self-hosted, linux, x64, pitchpulse-sumo-jkt]
     permissions:
@@ -110,3 +112,43 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: printf '%s' "$GHCR_TOKEN" | sudo -n /usr/local/sbin/pitchpulse-deploy "$GHCR_USER" "sha-$GITHUB_SHA"
+
+  deploy-tailnet:
+    name: deploy over tailnet
+    if: github.ref == 'refs/heads/main' && vars.SCOREBOARD_DEPLOY_TRANSPORT == 'tailscale'
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: scoreboard-production
+    permissions:
+      id-token: write
+      packages: read
+    timeout-minutes: 15
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:scoreboard-ci
+          use-cache: 'false'
+          args: --accept-dns=false
+
+      - name: Pull and restart production over SSH
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          umask 077
+          credentials=$(mktemp -d)
+          trap 'rm -rf "$credentials"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$credentials/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$credentials/known_hosts"
+          unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS
+          printf '%s\n' "$GHCR_USER" "sha-$GITHUB_SHA" "$GHCR_TOKEN" |
+            env -u GHCR_TOKEN ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=30 \
+              -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$credentials/known_hosts" \
+              -i "$credentials/key" "scoreboard-deploy@$DEPLOY_HOST"

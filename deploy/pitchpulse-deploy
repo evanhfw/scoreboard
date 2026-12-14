@@ -2,7 +2,7 @@
 set -euo pipefail
 
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-[[ $# == 2 && $1 =~ ^[a-zA-Z0-9_-]+$ && $2 =~ ^sha-[0-9a-f]{40}$ ]]
+[[ $# == 2 && $1 =~ ^[a-zA-Z0-9_-]+(\[bot\])?$ && $2 =~ ^sha-[0-9a-f]{40}$ ]]
 export PITCHPULSE_IMAGE_TAG="$2"
 cd /opt/pitchpulse
 exec 9>/run/lock/pitchpulse-deploy.lock

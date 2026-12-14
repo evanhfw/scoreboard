@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IFS= read -r -t 10 -n 64 username
+IFS= read -r -t 10 -n 45 image_tag
+[[ $username =~ ^[a-zA-Z0-9_-]+(\[bot\])?$ && $image_tag =~ ^sha-[0-9a-f]{40}$ ]]
+exec /usr/local/sbin/pitchpulse-deploy "$username" "$image_tag"

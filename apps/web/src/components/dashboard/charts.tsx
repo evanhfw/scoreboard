@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "./player-link";
 
 import {
   Area,
@@ -94,20 +95,22 @@ const radarConfig = {
 
 export function PlayerRadarChart({
   primary,
+  primaryId, compareId,
   primaryName,
   compare,
   compareName,
 }: {
   primary: { metric: string; value: number }[];
+  primaryId: string; compareId?: string;
   primaryName: string;
   compare?: { metric: string; value: number }[];
   compareName?: string;
 }) {
-  const data = primary.map((m) => {
+  const data = primary.filter((m) => !compare || compare.some((c) => c.metric === m.metric)).map((m) => {
     const other = compare?.find((c) => c.metric === m.metric)?.value;
     return { metric: m.metric, primary: m.value, ...(other === undefined ? {} : { compare: other }) };
   });
-  if (data.length === 0) {
+  if (data.length < 3) {
     return (
       <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
         Player radar data is unavailable.
@@ -135,11 +138,11 @@ export function PlayerRadarChart({
       </ChartContainer>
       <div className="flex items-center justify-center gap-4 text-[11px]">
         <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-live" /> {primaryName}
+          <span className="size-2 rounded-full bg-live" /> <PlayerLink id={primaryId} name={primaryName} />
         </span>
         {compare && (
           <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-ai" /> {compareName}
+            <span className="size-2 rounded-full bg-ai" /> <PlayerLink id={compareId} name={compareName ?? "Comparison"} />
           </span>
         )}
       </div>
@@ -169,7 +172,13 @@ export function LeadersChart({ data, unit }: { data: PlayerStat[]; unit: string 
           width={104}
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#CBD5E1", fontSize: 10 }}
+          tick={({ x, y, index }) => (
+            <a href={"/players/" + encodeURIComponent(data[index].player_id)}>
+              <text x={x} y={y} dy={4} textAnchor="end" fontSize={10} className="fill-foreground hover:fill-live">
+                {data[index].player_name}
+              </text>
+            </a>
+          )}
         />
         <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
         <Bar dataKey="value" fill="#10B981" radius={[0, 4, 4, 0]} maxBarSize={14} />

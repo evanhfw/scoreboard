@@ -40,3 +40,16 @@ func TestParseStats(t *testing.T) {
 		t.Fatalf("non-numeric stat should be dropped: %+v", stats)
 	}
 }
+
+func TestPlayerMetricsMissingAndZero(t *testing.T) {
+	stats := map[string]float64{"totalGoals": 0, "goalAssists": 6, "totalShots": 14, "shots": 14, "shotsOnTarget": 3, "appearances": 14}
+	radar, rates := playerMetrics(stats)
+	if len(rates) != 0 || len(radar) != 5 || radar[2].Value != 14 {
+		t.Fatalf("%v %v", radar, rates)
+	}
+	stats["minutesPlayed"] = 900
+	_, rates = playerMetrics(stats)
+	if goals, ok := rates["goals"]; !ok || goals != 0 || rates["assists"] != 0.6 || len(rates) != 4 {
+		t.Fatal(rates)
+	}
+}

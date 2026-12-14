@@ -1,4 +1,6 @@
 "use client";
+import { isDemoMode } from "@/lib/api";
+import { PlayerLink } from "./player-link";
 import { PlayerPhoto } from "./player-photo";
 
 import { useState } from "react";
@@ -58,7 +60,7 @@ export function PlayerView({ id }: { id: string }) {
         <div className="flex items-center gap-4">
           <PlayerPhoto id={p.id} name={p.name} size={64} />
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold tracking-tight">{p.name} {p.jersey_number > 0 && <span className="text-sm text-live">#{p.jersey_number}</span>}</h1>
+            <h1 className="truncate text-lg font-bold tracking-tight"><PlayerLink id={p.id} name={p.name} /> {p.jersey_number > 0 && <span className="text-sm text-live">#{p.jersey_number}</span>}</h1>
             {team && (
               <Link
                 href={`/teams/${encodeURIComponent(team.id)}`}
@@ -73,9 +75,9 @@ export function PlayerView({ id }: { id: string }) {
 
         <div className="mt-5 grid grid-cols-3 gap-2">
           {[
-            { label: "Goals", val: p.goals },
-            { label: "Assists", val: p.assists },
-            { label: "Metrics /90", val: per90Entries.length },
+            { label: "Goals", val: isDemoMode ? p.goals : radar.find((m) => m.metric === "Goals")?.value ?? "–" },
+            { label: "Assists", val: isDemoMode ? p.assists : radar.find((m) => m.metric === "Assists")?.value ?? "–" },
+            { label: "Minutes", val: player.data.minutes ?? "–" },
           ].map((kpi) => (
             <div key={kpi.label} className="rounded-xl border border-border bg-elevated/70 p-3 text-center">
               <div className="text-lg font-extrabold tabular-nums text-foreground">{kpi.val}</div>
@@ -93,7 +95,7 @@ export function PlayerView({ id }: { id: string }) {
             Player Analytics Radar
           </h2>
           <p className="mt-0.5 text-[10px] text-muted-foreground">
-            Season stats on a 0–100 scale
+            {isDemoMode ? "Demo ratings on a 0–100 scale" : (player.data.season || "Season") + " · Available totals"}
           </p>
         </div>
 
@@ -103,7 +105,7 @@ export function PlayerView({ id }: { id: string }) {
               <span className="flex min-w-0 items-center gap-1.5 text-violet-200">
                 <Sparkles className="size-3.5 text-ai" />
                 <span className="truncate">
-                  Comparing with {compareData?.player.name ?? "loading…"}
+                  Comparing with {compareData ? <PlayerLink id={compareData.player.id} name={compareData.player.name} /> : "loading…"}
                 </span>
               </span>
               <button
@@ -136,20 +138,22 @@ export function PlayerView({ id }: { id: string }) {
                     </div>
                   ) : (
                     playerResults.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => {
-                          setCompareId(r.id);
-                          setCompareQuery("");
-                        }}
-                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-elevated"
-                      >
-                        <span className="truncate font-medium">{r.label}</span>
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
-                          {r.sublabel}
-                        </span>
-                      </button>
+                      <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-elevated">
+                        <PlayerLink id={r.id} name={r.label} />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompareId(r.id);
+                            setCompareQuery("");
+                          }}
+                          className="shrink-0 text-live"
+                        >
+                          Compare ·{" "}
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {r.sublabel}
+                          </span>
+                        </button>
+                      </div>
                     ))
                   )}
                 </div>
@@ -160,10 +164,20 @@ export function PlayerView({ id }: { id: string }) {
 
         <PlayerRadarChart
           primary={radar}
+          primaryId={p.id}
+          compareId={compareData?.player.id}
           primaryName={p.name.split(" ")[0]}
           compare={compareData?.radar}
           compareName={compareData?.player.name.split(" ")[0]}
         />
+        <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+          {radar.map(({ metric, value }) => (
+            <div key={metric} className="flex justify-between gap-2 rounded-lg bg-elevated px-3 py-2">
+              <dt className="text-muted-foreground">{metric}</dt>
+              <dd className="font-bold tabular-nums">{num(value)}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-4">
@@ -172,7 +186,7 @@ export function PlayerView({ id }: { id: string }) {
         </h2>
         {per90Entries.length === 0 ? (
           <div className="py-3 text-center text-xs text-muted-foreground">
-            Per-90 stats are unavailable for this player.
+            Per-90 stats require reported minutes and season totals.
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -189,7 +203,7 @@ export function PlayerView({ id }: { id: string }) {
       </section>
 
       <p className="text-center text-[11px] text-muted-foreground">
-        Radar and per-90 stats use the latest available data.
+        Only reported metrics are shown. Shot assists are passes that directly lead to a shot.
       </p>
     </div>
   );

@@ -286,6 +286,7 @@ export type SSEEvent = {
   minute?: string;
   event_type?: string;
   side?: "home" | "away";
+  player_id?: string;
   player_name?: string;
   detail?: string;
   revision?: number;
@@ -373,6 +374,7 @@ export function parseSSEEvent(value: unknown): SSEEvent | null {
     minute: typeof r.minute === "string" ? r.minute : undefined,
     event_type: typeof r.event_type === "string" ? r.event_type : undefined,
     side: r.side === "home" || r.side === "away" ? r.side : undefined,
+    player_id: typeof r.player_id === "string" ? r.player_id : undefined,
     player_name: typeof r.player_name === "string" ? r.player_name : undefined,
     detail: typeof r.detail === "string" ? r.detail : undefined,
     revision: Number.isFinite(rev) && rev > 0 ? rev : undefined,

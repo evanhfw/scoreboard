@@ -279,20 +279,16 @@ func (h *handler) player(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stats := parseStats(player.StatsJson)
-	goals := float64(player.Goals)
-	assists := float64(player.Assists)
-	minutes := stats["minutes"]
-	if minutes == 0 {
-		minutes = stats["minutesPlayed"]
+	team, teamErr := h.q.GetTeam(r.Context(), player.TeamID)
+	season := ""
+	if teamErr == nil && h.poller != nil {
+		detail := h.poller.PlayerStats(r.Context(), team.LeagueID, player.ID)
+		if len(detail.Values) > 0 {
+			stats = detail.Values
+			season = detail.Label
+		}
 	}
-	per90 := map[string]float64{
-		"goals":           per90(goals, minutes),
-		"assists":         per90(assists, minutes),
-		"shots":           per90(stats["shots"]+stats["totalShots"], minutes),
-		"shots_on_target": per90(stats["shotsOnTarget"], minutes),
-		"key_passes":      per90(stats["keyPasses"], minutes),
-		"tackles":         per90(stats["tackles"], minutes),
-	}
+	radar, rates := playerMetrics(stats)
 	resp := struct {
 		Player struct {
 			ID           string `json:"id"`
@@ -303,10 +299,12 @@ func (h *handler) player(w http.ResponseWriter, r *http.Request) {
 			Goals        int    `json:"goals"`
 			Assists      int    `json:"assists"`
 		} `json:"player"`
-		Team  *teamRef           `json:"team,omitempty"`
-		Radar []radarMetric      `json:"radar"`
-		Per90 map[string]float64 `json:"per90"`
-	}{Per90: per90}
+		Team    *teamRef           `json:"team,omitempty"`
+		Season  string             `json:"season,omitempty"`
+		Minutes float64            `json:"minutes,omitempty"`
+		Radar   []radarMetric      `json:"radar"`
+		Per90   map[string]float64 `json:"per90"`
+	}{Per90: rates, Radar: radar, Season: season, Minutes: stats["minutes"]}
 	resp.Player.ID = player.ID
 	resp.Player.TeamID = player.TeamID
 	resp.Player.Name = player.Name
@@ -314,18 +312,51 @@ func (h *handler) player(w http.ResponseWriter, r *http.Request) {
 	resp.Player.JerseyNumber = int(player.JerseyNumber)
 	resp.Player.Goals = int(player.Goals)
 	resp.Player.Assists = int(player.Assists)
-	resp.Radar = []radarMetric{
-		{Metric: "Goals", Value: goals},
-		{Metric: "Assists", Value: assists},
-		{Metric: "Shots", Value: stats["shots"] + stats["totalShots"]},
-		{Metric: "Key Passes", Value: stats["keyPasses"]},
-		{Metric: "Tackles", Value: stats["tackles"]},
-		{Metric: "Duels Won", Value: stats["duelsWon"]},
+	if v, ok := stats["totalGoals"]; ok {
+		resp.Player.Goals = int(v)
 	}
-	if team, err := h.q.GetTeam(r.Context(), player.TeamID); err == nil {
+	if v, ok := stats["goalAssists"]; ok {
+		resp.Player.Assists = int(v)
+	}
+	if teamErr == nil {
 		resp.Team = &teamRef{ID: team.ID, Name: team.Name, ShortName: team.ShortName, LogoURL: team.LogoUrl}
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+// Missing fields are unknown, including when the player came from a lineup only.
+func playerMetrics(stats map[string]float64) ([]radarMetric, map[string]float64) {
+	minutes := stats["minutes"]
+	if minutes <= 0 {
+		minutes = stats["minutesPlayed"]
+	}
+	radar := []radarMetric{}
+	rates := map[string]float64{}
+	for _, field := range []struct {
+		label, key string
+		names      []string
+	}{
+		{"Goals", "goals", []string{"totalGoals", "goals"}},
+		{"Assists", "assists", []string{"goalAssists", "assists"}},
+		{"Shots", "shots", []string{"totalShots", "shots"}},
+		{"On target", "shots_on_target", []string{"shotsOnTarget"}},
+		{"Key passes", "key_passes", []string{"keyPasses"}},
+		{"Shot assists", "shot_assists", []string{"shotAssists"}},
+		{"Tackles", "tackles", []string{"totalTackles", "tackles"}},
+		{"Duels won", "duels_won", []string{"duelsWon"}},
+		{"Appearances", "", []string{"appearances"}},
+	} {
+		for _, name := range field.names {
+			if value, ok := stats[name]; ok {
+				radar = append(radar, radarMetric{Metric: field.label, Value: value})
+				if minutes > 0 && field.key != "" {
+					rates[field.key] = per90(value, minutes)
+				}
+				break
+			}
+		}
+	}
+	return radar, rates
 }
 
 // difficultyFor maps an opponent's league rank to a 1..5 fixture difficulty.

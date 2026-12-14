@@ -227,3 +227,29 @@ func TestCatalogGroupsSharedScoreboard(t *testing.T) {
 		t.Fatalf("boards: %+v", boards)
 	}
 }
+
+func TestPlayerStatsUsesLeagueSeasonAndCaches(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		switch r.URL.Path {
+		case "/apis/site/v2/sports/soccer/ita.1/scoreboard":
+			_, _ = w.Write([]byte(`{"leagues":[{"season":{"year":2026,"type":{"id":"1","name":"Serie A"}}}]}`))
+		case "/v2/sports/soccer/leagues/ita.1/seasons/2026/types/1/athletes/219713/statistics":
+			_, _ = w.Write([]byte(`{"splits":{"categories":[{"stats":[{"name":"minutes","value":597},{"name":"totalGoals","value":7},{"name":"totalTackles","value":0},{"name":"duelsWon","value":null}]}]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := newPoller(&ESPNProvider{BaseURL: srv.URL, HTTPClient: srv.Client()}, nil, nil, 0, 0, 0, nil)
+	for range 2 {
+		stats := p.PlayerStats(context.Background(), "ita.1", "219713")
+		if stats.Label != "Serie A" || stats.Values["minutes"] != 597 || len(stats.Values) != 3 {
+			t.Fatal(stats)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("requests: %d", calls)
+	}
+}

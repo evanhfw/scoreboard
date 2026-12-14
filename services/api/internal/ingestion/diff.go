@@ -83,6 +83,7 @@ func diffMatch(before, next matchSnapshot, now time.Time) ([]eventbus.MatchEvent
 			Minute:     ev.Minute,
 			EventType:  ev.EventType,
 			Side:       ev.Side,
+			PlayerID:   ev.PlayerID,
 			PlayerName: ev.PlayerName,
 			Detail:     ev.Detail,
 			IsBigMatch: next.IsBigMatch,

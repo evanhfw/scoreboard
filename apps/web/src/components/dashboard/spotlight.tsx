@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "./player-link";
 import { MatchCalendar } from "./match-calendar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -126,7 +127,7 @@ export function Spotlight({ match, quick = false }: { match: Match; quick?: bool
             {latest && (
               <p className="text-center text-sm">
                 <strong className="text-live">{latest.minute}</strong> · {eventLabel(latest.event_type)} ·{" "}
-                {latest.player_name || teamName(m, latest.side)}
+                {latest.player_name ? <PlayerLink id={latest.player_id} name={latest.player_name} /> : teamName(m, latest.side)}
               </p>
             )}
             <MomentumStrip match={m} compact />
@@ -148,7 +149,7 @@ export function Spotlight({ match, quick = false }: { match: Match; quick?: bool
               </div>
             )}
             {m.status === "FINISHED" && m.player_of_match && (
-              <p className="text-center text-sm">Player of the match · {m.player_of_match}</p>
+              <p className="text-center text-sm">Player of the match · <PlayerLink name={m.player_of_match} id={data?.events.find((e) => e.player_name === m.player_of_match)?.player_id} /></p>
             )}
           </>
         )

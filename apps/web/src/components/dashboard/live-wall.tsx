@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "./player-link";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -101,7 +102,7 @@ function WallTile({
               {eventLabel(lastEvent.event_type)}
               {" · "}
               <span className="text-foreground">
-                {lastEvent.player_name || teamName(m, lastEvent.side)}
+                {lastEvent.player_name ? <PlayerLink id={lastEvent.player_id} name={lastEvent.player_name} /> : teamName(m, lastEvent.side)}
               </span>
             </p>
           )}
@@ -225,11 +226,12 @@ export function LiveWall() {
       ? [
           {
             id,
+            event: e,
             text: [
               teamShort(m, "home") + " – " + teamShort(m, "away"),
               e.minute,
               eventLabel(e.event_type),
-              e.player_name,
+
             ]
               .filter(Boolean)
               .join(" · "),
@@ -367,13 +369,12 @@ export function LiveWall() {
         >
           <b className="shrink-0 text-live">Latest events</b>
           {latest.map((item) => (
-            <Link
-              className="shrink-0 border-l pl-4 hover:text-live"
-              key={item.id}
-              href={"/matches/" + encodeURIComponent(item.id)}
-            >
-              {item.text}
-            </Link>
+            <span key={item.id} className="shrink-0 border-l pl-4">
+              <Link className="hover:text-live" href={"/matches/" + encodeURIComponent(item.id)}>
+                {item.text}
+              </Link>
+              {item.event.player_name && <> · <PlayerLink id={item.event.player_id} name={item.event.player_name} /></>}
+            </span>
           ))}
         </div>
       )}

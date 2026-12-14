@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "./player-link";
 import { PlayerPhoto } from "./player-photo";
 import { MatchCalendar } from "./match-calendar";
 import { useEffect, useState, useRef, useMemo } from "react";
@@ -98,7 +99,7 @@ function MatchContent({ detail }: { detail: MatchDetail }) {
                   .map((e) => (
                     <p key={e.id} className="flex items-center justify-center gap-1">
                       {e.player_name && <PlayerPhoto id={e.player_id} name={e.player_name} size={20} />}
-                      {e.player_name || "Goal"} {e.minute}
+                      {e.player_name ? <PlayerLink id={e.player_id} name={e.player_name} /> : "Goal"} {e.minute}
                     </p>
                   ))}
               </div>
@@ -231,7 +232,7 @@ function TimelineCard({
           <div className={cn("row-start-1", e.side === "home" ? "col-start-1 text-right" : "col-start-3")}>
             <strong className={cn("inline-flex items-center gap-1", e.side === "home" && "flex-row-reverse")}>
               {e.player_name && <PlayerPhoto id={e.player_id} name={e.player_name} size={22} />}
-              {e.player_name || eventLabel(e.event_type)}
+              {e.player_name ? <PlayerLink id={e.player_id} name={e.player_name} /> : eventLabel(e.event_type)}
             </strong>
             <div className="text-xs text-muted-foreground">{e.detail || eventLabel(e.event_type)}</div>
           </div>
@@ -297,7 +298,7 @@ function LineupNode({ player, away = false }: { player: LineupPlayer; away?: boo
       {contents}
     </Link>
   ) : (
-    <div {...props}>{contents}</div>
+    <button type="button" {...props} onClick={() => useUI.getState().openCommand("search", player.name)}>{contents}</button>
   );
 }
 function LineupsTab({ detail }: { detail: MatchDetail }) {

@@ -121,6 +121,8 @@ export interface TeamDetail {
 }
 
 export interface PlayerDetail {
+  season?: string;
+  minutes?: number;
   player: {
     id: string;
     team_id: string;
@@ -192,6 +194,7 @@ export interface SSEEventPayload {
   minute?: string;
   event_type?: string;
   side?: "home" | "away";
+  player_id?: string;
   player_name?: string;
   detail?: string;
   status?: MatchStatus;

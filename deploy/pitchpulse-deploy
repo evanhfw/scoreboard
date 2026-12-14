@@ -33,6 +33,10 @@ case "$1" in
       staged=$(docker inspect --format '{{.Image}}' "pitchpulse-staging-$service-1")
       [[ $(docker image inspect --format '{{.Id}}' "$image") == "$staged" ]]
     done
+    # Keep the additive migration inside the manual production gate.
+    "${compose[@]}" exec -T postgres sh -c '
+      exec psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -
+    ' < db/0003_followed_leagues.sql
     ;;
   *) exit 1 ;;
 esac

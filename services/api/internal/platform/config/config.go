@@ -8,21 +8,21 @@ import (
 
 // Config holds runtime configuration loaded from environment variables.
 type Config struct {
-	TrustProxy      bool
-	Port            string
-	AppURL          string
-	DatabaseURL     string
-	RedisAddr       string
-	SessionSecret   string
-	CookieSecure    bool
-	GoogleClientID  string
-	GoogleSecret    string
-	BrevoAPIKey     string
-	EmailFrom       string
-	LLMBaseURL      string
-	LLMAPIKey       string
-	LLMModel        string
-	LLMTimeout      time.Duration
+	TrustProxy         bool
+	Port               string
+	AppURL             string
+	DatabaseURL        string
+	RedisAddr          string
+	SessionSecret      string
+	CookieSecure       bool
+	GoogleClientID     string
+	GoogleSecret       string
+	BrevoAPIKey        string
+	EmailFrom          string
+	LLMBaseURL         string
+	LLMAPIKey          string
+	LLMModel           string
+	LLMTimeout         time.Duration
 	CopilotLimitPub    int
 	CopilotLimitVIP    int
 	CopilotBurstPub    int
@@ -67,14 +67,14 @@ func Load() Config {
 		CopilotLimitGlobal: getEnvInt("AI_COPILOT_DAILY_LIMIT_GLOBAL", 300),
 		CopilotMaxTokPub:   getEnvInt("AI_COPILOT_MAX_TOKENS_PUBLIC", 250),
 		CopilotMaxTokVIP:   getEnvInt("AI_COPILOT_MAX_TOKENS_VIP", 450),
-		WAHABaseURL:     getEnv("WAHA_BASE_URL", ""),
-		WAHAAPIKey:      getEnv("WAHA_API_KEY", ""),
-		WAHASession:     getEnv("WAHA_SESSION", "default"),
-		PollLiveSec:     getEnvInt("POLL_INTERVAL_LIVE_SEC", 20),
-		PollUpcomingSec: getEnvInt("POLL_INTERVAL_UPCOMING_SEC", 300),
-		PollIdleSec:     getEnvInt("POLL_INTERVAL_IDLE_SEC", 1800),
-		BroadcastsPath:  getEnv("BROADCASTS_CONFIG_PATH", "/app/config/broadcasts.json"),
-		ESPNProxyURL:    getEnv("ESPN_PROXY_URL", ""),
+		WAHABaseURL:        getEnv("WAHA_BASE_URL", ""),
+		WAHAAPIKey:         getEnv("WAHA_API_KEY", ""),
+		WAHASession:        getEnv("WAHA_SESSION", "default"),
+		PollLiveSec:        getEnvInt("POLL_INTERVAL_LIVE_SEC", 20),
+		PollUpcomingSec:    getEnvInt("POLL_INTERVAL_UPCOMING_SEC", 300),
+		PollIdleSec:        getEnvInt("POLL_INTERVAL_IDLE_SEC", 1800),
+		BroadcastsPath:     getEnv("BROADCASTS_CONFIG_PATH", "/app/config/broadcasts.json"),
+		ESPNProxyURL:       getEnv("ESPN_PROXY_URL", ""),
 	}
 }
 

@@ -18,6 +18,12 @@ until test accounts are available. Use the staging Caddy snippet with
 STAGING_PASSWORD_HASH replaced by the output of caddy hash-password.
 Staging uses loopback ports 8454 and 18081, production uses 8453 and 18080.
 
+Install services/api/db/migrations/0003_followed_leagues.sql as
+/opt/pitchpulse/db/0003_followed_leagues.sql on the host. Apply it to
+pitchpulse_staging as scoreboard_staging before the first staging rollout.
+Manual promotion applies this idempotent migration to production in a
+transaction after verifying both staged images and before restarting services.
+
 After testing staging, run Actions → release → Run workflow on main with
 production_sha set to the complete staged commit SHA. The host checks the
 last successful staging tag and both running image IDs before using local

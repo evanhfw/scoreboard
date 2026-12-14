@@ -36,7 +36,8 @@ the duration of each deployment.
 
 Set the repository variable `SCOREBOARD_DEPLOY_TRANSPORT=tailscale` to route
 the next main release through the hosted deploy job. Verify the release job,
-deployed image tags, and service health.
+deployed image tags, and service health. Set the repository variable `GHCR_IMAGE_REPOSITORY` if
+the image package names need to stay stable across a repository rename.
 
 ## Upgrade an existing PostgreSQL volume
 

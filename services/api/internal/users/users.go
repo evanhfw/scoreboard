@@ -44,11 +44,14 @@ func RegisterRoutes(r chi.Router, deps Deps) {
 		r.Use(deps.Sessions.RequireAuth)
 		r.Get("/favorites", h.getFavorites)
 		r.Put("/favorites", h.putFavorites)
+		r.Get("/leagues", h.getLeagues)
+		r.Put("/leagues", h.putLeagues)
 		r.Get("/pins", h.getPins)
 		r.Post("/pins/{matchId}", h.pinMatch)
 		r.Delete("/pins/{matchId}", h.unpinMatch)
 		r.Patch("/preferences", h.patchPreferences)
 	})
+	r.Get("/api/v1/teams/recommendations", h.getTeamRecommendations)
 }
 
 type teamIDs struct {

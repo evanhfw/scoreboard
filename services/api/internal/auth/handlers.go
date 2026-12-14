@@ -63,7 +63,8 @@ func RegisterRoutes(r chi.Router, deps Deps) {
 }
 
 type authResponse struct {
-	User *User `json:"user"`
+	User      *User `json:"user"`
+	IsNewUser bool  `json:"is_new_user,omitempty"`
 }
 
 func (h *handlers) signout(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +181,7 @@ func (h *handlers) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/signin?useEmail=1", http.StatusFound)
 		return
 	}
-	user, err := h.upsertOAuthUser(r.Context(), providerName, profile)
+	user, isNew, err := h.upsertOAuthUser(r.Context(), providerName, profile)
 	if err != nil {
 		h.serverError(w, "oauth_upsert_user", err)
 		return
@@ -189,7 +190,11 @@ func (h *handlers) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, "create_session", err)
 		return
 	}
-	http.Redirect(w, r, "/matches", http.StatusFound)
+	dest := "/matches"
+	if isNew {
+		dest = "/onboarding"
+	}
+	http.Redirect(w, r, dest, http.StatusFound)
 }
 
 func (h *handlers) clearOAuthState(w http.ResponseWriter) {
@@ -204,7 +209,7 @@ func (h *handlers) clearOAuthState(w http.ResponseWriter) {
 	})
 }
 
-func (h *handlers) upsertOAuthUser(ctx context.Context, provider string, profile oauthProfile) (*User, error) {
+func (h *handlers) upsertOAuthUser(ctx context.Context, provider string, profile oauthProfile) (*User, bool, error) {
 	lookup := func() (*User, error) {
 		row, err := h.q.GetUserByOAuth(ctx, authdb.GetUserByOAuthParams{
 			Provider:       provider,
@@ -218,32 +223,33 @@ func (h *handlers) upsertOAuthUser(ctx context.Context, provider string, profile
 
 	user, err := lookup()
 	if err == nil {
-		return user, nil
+		return user, false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
+		return nil, false, err
 	}
 
-	user, err = h.emailUser(ctx, normalizeEmail(profile.Email), profile.Name)
+	user, isNew, err := h.emailUser(ctx, normalizeEmail(profile.Email), profile.Name)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	userID, err := user.UUID()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := h.q.LinkOAuthAccount(ctx, authdb.LinkOAuthAccountParams{
 		Provider:       provider,
 		ProviderUserID: profile.ID,
 		UserID:         userID,
 	}); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// Re-read so a concurrent callback that won the link race resolves to one user.
-	return lookup()
+	resolved, err := lookup()
+	return resolved, isNew, err
 }
 
-func (h *handlers) emailUser(ctx context.Context, email, name string) (*User, error) {
+func (h *handlers) emailUser(ctx context.Context, email, name string) (*User, bool, error) {
 	if strings.TrimSpace(name) == "" {
 		name = "Pengguna"
 	}
@@ -251,15 +257,15 @@ func (h *handlers) emailUser(ctx context.Context, email, name string) (*User, er
 	if errors.Is(err, pgx.ErrNoRows) {
 		created, e := h.q.CreateUser(ctx, authdb.CreateUserParams{Email: email, Name: name})
 		if e == nil {
-			return &User{ID: created.ID.String(), Email: created.Email, Name: created.Name, Role: created.Role, SpoilerFreeDefault: created.SpoilerFreeDefault}, nil
+			return &User{ID: created.ID.String(), Email: created.Email, Name: created.Name, Role: created.Role, SpoilerFreeDefault: created.SpoilerFreeDefault}, true, nil
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
-			return nil, e
+			return nil, false, e
 		}
 		row, err = h.q.GetUserByEmail(ctx, email)
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return &User{ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: row.Role, SpoilerFreeDefault: row.SpoilerFreeDefault}, nil
+	return &User{ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: row.Role, SpoilerFreeDefault: row.SpoilerFreeDefault}, false, nil
 }

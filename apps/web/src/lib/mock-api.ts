@@ -1,3 +1,4 @@
+import { computeLocalRecommendations } from "./team-recommendations";
 import type {
   AISummary,
   DailyBrief,
@@ -761,6 +762,7 @@ const state = {
   matches: createInitialMatches(),
   pins: ["m-ars-liv", "m-rma-bar"] as string[],
   favorites: ["ars", "rma", "persib"] as string[],
+  followedLeagues: ["eng.1", "uefa.champions", "esp.1"] as string[],
   waAlerts: [
     {
       id: "wa-1",
@@ -811,7 +813,7 @@ export async function mockApi<T = unknown>(
     const body = (options.body ?? {}) as { email?: string };
     state.signedIn = true;
     if (body.email) state.user = { ...state.user, email: body.email };
-    return { user: state.user } as T;
+    return { user: state.user, is_new_user: true } as T;
   }
   if (path === "/api/v1/auth/signout") {
     state.signedIn = false;
@@ -881,6 +883,32 @@ export async function mockApi<T = unknown>(
       state.favorites = Array.isArray(body.team_ids) ? body.team_ids : state.favorites;
     }
     return { team_ids: [...state.favorites] } as T;
+  }
+
+  // Followed leagues
+  if (path === "/api/v1/me/leagues") {
+    if (method === "PUT") {
+      const body = (options.body ?? {}) as { league_ids?: string[] };
+      state.followedLeagues = Array.isArray(body.league_ids) ? body.league_ids : state.followedLeagues;
+    }
+    return { league_ids: [...state.followedLeagues] } as T;
+  }
+
+  // Team recommendations
+  if (path === "/api/v1/teams/recommendations") {
+    const teamIds = (url.searchParams.get("team_ids") ?? "").split(",").filter(Boolean);
+    const leagueIds = (url.searchParams.get("league_ids") ?? "").split(",").filter(Boolean);
+    const limit = Number(url.searchParams.get("limit") ?? 6);
+    const pool = Object.values(TEAMS).map((t) => ({
+      id: t.id,
+      name: t.name,
+      short_name: t.short_name,
+      league_id: t.league_id,
+      logo_url: t.logo_url,
+    }));
+    return {
+      recommendations: computeLocalRecommendations(teamIds, leagueIds, pool, limit),
+    } as T;
   }
 
   // League standings

@@ -2,11 +2,11 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export const competitions = [
-  { id: "eng.1", label: "Premier League", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿" },
-  { id: "uefa.champions", label: "Champions League", flag: "🇪🇺" },
-  { id: "esp.1", label: "La Liga", flag: "🇪🇸" },
-  { id: "ita.1", label: "Serie A", flag: "🇮🇹" },
-  { id: "idn.1", label: "Liga Super Indonesia", flag: "🇮🇩" },
+  { id: "eng.1", label: "Premier League", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", broadcast: "Vidio • Champions TV" },
+  { id: "uefa.champions", label: "Champions League", flag: "🇪🇺", broadcast: "SCTV • Vidio" },
+  { id: "esp.1", label: "La Liga", flag: "🇪🇸", broadcast: "beIN Sports • Vidio" },
+  { id: "ita.1", label: "Serie A", flag: "🇮🇹", broadcast: "Vidio • beIN Sports" },
+  { id: "idn.1", label: "Liga Super Indonesia", flag: "🇮🇩", broadcast: "Indosiar • Vidio" },
 ];
 type Preferences = {
   compact: boolean;

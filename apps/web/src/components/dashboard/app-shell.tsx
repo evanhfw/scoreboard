@@ -26,7 +26,7 @@ import { useUI } from "@/stores/ui";
 import { CommandBar } from "./command-bar";
 import { WAAlertsModal } from "./wa-alerts";
 import { RightRail } from "./right-rail";
-import { useMe, useServerPins } from "./queries";
+import { useFollowedLeagues, useMe, useServerPins } from "./queries";
 import { PersonalNav } from "./personal";
 import { usePreferences } from "./preferences";
 import { MatchStream } from "./match-stream";
@@ -48,6 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: user } = useMe();
   const { data: serverPins } = useServerPins();
+  const { data: serverLeagues } = useFollowedLeagues();
   const hydratePins = useUI((s) => s.hydratePins);
   const initSpoiler = useUI((s) => s.initSpoiler);
   const spoilerFree = useUI((s) => s.spoilerFree);
@@ -71,6 +72,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (serverPins?.length) hydratePins(serverPins);
   }, [serverPins, hydratePins]);
+
+  useEffect(() => {
+    if (serverLeagues?.length) change({ leagues: serverLeagues });
+  }, [serverLeagues, change]);
 
   useEffect(() => {
     if (user) initSpoiler(user.spoiler_free_default);
@@ -260,6 +265,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
             </label>
           ))}
+          <Link
+            href="/onboarding"
+            onClick={() => setMenu(false)}
+            className="inline-flex items-center gap-2 text-sm font-medium text-live hover:underline"
+          >
+            Personalize leagues &amp; teams →
+          </Link>
           {user ? (
             <button onClick={signOut} className="flex items-center gap-2 text-muted-foreground">
               <LogOut size={16} />

@@ -2,31 +2,50 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Trophy } from "lucide-react";
+import { Check, Plus, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyBox, QueryError, TeamLogo } from "./bits";
 import { LeadersChart } from "./charts";
-import { useLeaders, useStandings } from "./queries";
+import { useLeaders, useStandings, useToggleLeague } from "./queries";
 import type { PlayerStat } from "@/lib/types";
 
-import { competitions as LEAGUES } from "./preferences";
+import { competitions as LEAGUES, usePreferences } from "./preferences";
 
 export function LeagueView({ id }: { id: string }) {
   const standings = useStandings(id);
   const leaders = useLeaders(id);
   const [tab, setTab] = useState<"standings" | "scorers" | "assists">("standings");
+  const { leagues } = usePreferences();
+  const toggleLeague = useToggleLeague();
 
   const leagueName = standings.data?.league?.name ?? LEAGUES.find((l) => l.id === id)?.label ?? id;
+  const isFollowing = leagues.includes(id);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <Trophy className="size-5 text-live" /> Leagues & Leaders
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+              <Trophy className="size-5 text-live" /> Leagues & Leaders
+            </h1>
+            <button
+              type="button"
+              aria-pressed={isFollowing}
+              onClick={() => toggleLeague(id, leagueName)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors",
+                isFollowing
+                  ? "border-live/35 bg-live/12 text-live hover:bg-live/20"
+                  : "border-border bg-card text-muted-foreground hover:bg-elevated hover:text-foreground",
+              )}
+            >
+              {isFollowing ? <Check size={13} /> : <Plus size={13} />}
+              {isFollowing ? "Following" : "Follow"}
+            </button>
+          </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {leagueName} {standings.data?.season && " · " + standings.data.season}
           </p>

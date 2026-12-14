@@ -15,7 +15,10 @@ import type {
   User,
   WAAlertRule,
 } from "@/lib/types";
+import { toast } from "sonner";
+import type { TeamRecommendation } from "@/lib/team-recommendations";
 import { useUI } from "@/stores/ui";
+import { competitions, toggleItem, usePreferences } from "./preferences";
 import { mergeMatchDetailRevision, mergeMatchListRevision } from "./revision";
 
 export function useMe() {
@@ -87,6 +90,67 @@ export function useFavorites() {
     queryKey: ["favorites"],
     queryFn: () => api<{ team_ids: string[] }>("/api/v1/me/favorites").then((r) => r.team_ids),
     retry: false,
+  });
+}
+
+export function useFollowedLeagues() {
+  return useQuery({
+    queryKey: ["followed-leagues"],
+    queryFn: () => api<{ league_ids: string[] }>("/api/v1/me/leagues").then((r) => r.league_ids),
+    retry: false,
+  });
+}
+
+export function useToggleLeague() {
+  const { leagues, change } = usePreferences();
+  const queryClient = useQueryClient();
+
+  const save = (next: string[]) => {
+    change({ leagues: next });
+    queryClient.setQueryData(["followed-leagues"], next);
+    api<{ league_ids: string[] }>("/api/v1/me/leagues", {
+      method: "PUT",
+      body: { league_ids: next },
+    }).catch(() => {
+      // Local preference still works for signed-out guests; server sync is best effort.
+    });
+  };
+
+  return (leagueId: string, label?: string) => {
+    const prev = leagues;
+    const wasFollowing = prev.includes(leagueId);
+    const next = toggleItem(prev, leagueId);
+    const name = label ?? competitions.find((c) => c.id === leagueId)?.label ?? leagueId;
+    save(next);
+    if (wasFollowing) {
+      toast(`Unfollowed ${name}`, {
+        action: {
+          label: "Undo",
+          onClick: () => save(prev),
+        },
+      });
+    } else {
+      toast.success(`Following ${name}`);
+    }
+  };
+}
+
+export function useTeamRecommendations(teamIds: string[], leagueIds: string[], enabled = true) {
+  const teamKey = [...teamIds].sort().join(",");
+  const leagueKey = [...leagueIds].sort().join(",");
+  return useQuery({
+    queryKey: ["team-recommendations", teamKey, leagueKey],
+    enabled: enabled && (teamIds.length > 0 || leagueIds.length > 0),
+    staleTime: 60_000,
+    retry: false,
+    queryFn: () => {
+      const params = new URLSearchParams({ limit: "6" });
+      if (teamKey) params.set("team_ids", teamKey);
+      if (leagueKey) params.set("league_ids", leagueKey);
+      return api<{ recommendations: TeamRecommendation[] }>(
+        `/api/v1/teams/recommendations?${params.toString()}`,
+      ).then((r) => r.recommendations ?? []);
+    },
   });
 }
 

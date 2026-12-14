@@ -1,6 +1,12 @@
 name: release
 
 on:
+  workflow_dispatch:
+    inputs:
+      production_sha:
+        description: Full 40-character commit SHA currently tested on staging
+        required: true
+        type: string
   push:
     branches: [main]
     tags: ["v*"]
@@ -19,6 +25,7 @@ env:
 
 jobs:
   publish:
+    if: github.event_name == 'push'
     name: publish ${{ matrix.image }}
     runs-on: ubuntu-latest
     strategy:
@@ -98,8 +105,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-tailnet:
-    name: deploy over tailnet
-    if: github.ref == 'refs/heads/main' && vars.SCOREBOARD_DEPLOY_TRANSPORT == 'tailscale'
+    name: deploy ${{ github.event_name == 'push' && 'staging' || 'production' }}
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      vars.SCOREBOARD_DEPLOY_TRANSPORT == 'tailscale' &&
+      (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch')
     needs: publish
     runs-on: ubuntu-latest
     environment: scoreboard-production
@@ -116,8 +126,10 @@ jobs:
           use-cache: 'false'
           args: --accept-dns=false
 
-      - name: Pull and restart production over SSH
+      - name: Deploy selected release over SSH
         env:
+          TARGET: ${{ github.event_name == 'push' && 'staging' || 'production' }}
+          RELEASE_SHA: ${{ inputs.production_sha || github.sha }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
@@ -125,14 +137,20 @@ jobs:
           GHCR_USER: ${{ github.actor }}
         run: |
           set -euo pipefail
+          [[ $RELEASE_SHA =~ ^[0-9a-f]{40}$ ]]
           umask 077
           credentials=$(mktemp -d)
           trap 'rm -rf "$credentials"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$credentials/key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$credentials/known_hosts"
           unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS
-          printf '%s\n' "$GHCR_USER" "sha-$GITHUB_SHA" "$GHCR_TOKEN" |
+          printf '%s\n' "$TARGET" "$GHCR_USER" "sha-$RELEASE_SHA" "$GHCR_TOKEN" |
             env -u GHCR_TOKEN ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=30 \
               -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$credentials/known_hosts" \
               -i "$credentials/key" "scoreboard-deploy@$DEPLOY_HOST"
+
+      - name: Show tested commit for manual promotion
+        if: github.event_name == 'push'
+        run: |
+          echo "Staging passed. After QA, run release on main with production_sha set to \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"

@@ -43,8 +43,9 @@ test("fixture preferences survive reload and finished scores can be hidden", asy
   await settings.click();
   await expect(compact).toBeChecked();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(rows.getByLabel("Unpin")).toHaveCount(1);
-  await page.keyboard.press("s");
+  await page.getByRole("button", { name: "Spoiler-Free" }).press("s");
   await expect(rows.getByLabel("Score hidden")).toHaveCount(1);
   await page.getByRole("button", { name: "Pinned 1" }).click();
   await expect(rows.getByLabel("Match options")).toHaveCount(1);

@@ -15,6 +15,7 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
+  IMAGE_REPOSITORY: ${{ vars.GHCR_IMAGE_REPOSITORY || github.repository }}
 
 jobs:
   publish:
@@ -42,7 +43,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.image }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_REPOSITORY }}-${{ matrix.image }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.description=PitchPulse ${{ matrix.image }}
@@ -68,7 +69,7 @@ jobs:
       - name: trivy gate
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.image }}:${{ steps.meta.outputs.version }}
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_REPOSITORY }}-${{ matrix.image }}:${{ steps.meta.outputs.version }}
           severity: CRITICAL
           ignore-unfixed: true
           trivyignores: .trivyignore
@@ -96,23 +97,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  deploy:
-    name: deploy to sumo-jkt
-    if: >-
-      github.ref == 'refs/heads/main' && github.event.repository.private &&
-      vars.SCOREBOARD_DEPLOY_TRANSPORT != 'tailscale'
-    needs: publish
-    runs-on: [self-hosted, linux, x64, pitchpulse-sumo-jkt]
-    permissions:
-      packages: read
-    timeout-minutes: 15
-    steps:
-      - name: Pull and restart production
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GHCR_USER: ${{ github.actor }}
-        run: printf '%s' "$GHCR_TOKEN" | sudo -n /usr/local/sbin/pitchpulse-deploy "$GHCR_USER" "sha-$GITHUB_SHA"
-
   deploy-tailnet:
     name: deploy over tailnet
     if: github.ref == 'refs/heads/main' && vars.SCOREBOARD_DEPLOY_TRANSPORT == 'tailscale'
@@ -134,7 +118,7 @@ jobs:
 
       - name: Pull and restart production over SSH
         env:
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

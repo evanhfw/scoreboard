@@ -1,4 +1,5 @@
 "use client";
+import { PlayerPhoto } from "./player-photo";
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -237,9 +238,7 @@ function LeadersPanel({ rows, unit }: { rows: PlayerStat[]; unit: string }) {
               >
                 #{i + 1}
               </span>
-              <span className="flex size-6 items-center justify-center rounded-full border border-border bg-elevated text-[9px] font-bold tabular-nums text-muted-foreground">
-                {(row.team_name ?? "?").slice(0, 3).toUpperCase()}
-              </span>
+              <PlayerPhoto id={row.player_id} name={row.player_name} size={24} />
               <div className="min-w-0">
                 <Link
                   href={`/players/${encodeURIComponent(row.player_id)}`}

@@ -1,4 +1,5 @@
 "use client";
+import { PlayerPhoto } from "./player-photo";
 import { MatchCalendar } from "./match-calendar";
 import { useEffect, useState, useRef, useMemo } from "react";
 import Link from "next/link";
@@ -95,7 +96,8 @@ function MatchContent({ detail }: { detail: MatchDetail }) {
                 {scorers
                   .filter((e) => e.side === side)
                   .map((e) => (
-                    <p key={e.id}>
+                    <p key={e.id} className="flex items-center justify-center gap-1">
+                      {e.player_name && <PlayerPhoto id={e.player_id} name={e.player_name} size={20} />}
                       {e.player_name || "Goal"} {e.minute}
                     </p>
                   ))}
@@ -227,7 +229,10 @@ function TimelineCard({
             <div>{eventIcon(e.event_type)}</div>
           </div>
           <div className={cn("row-start-1", e.side === "home" ? "col-start-1 text-right" : "col-start-3")}>
-            <strong>{e.player_name || eventLabel(e.event_type)}</strong>
+            <strong className={cn("inline-flex items-center gap-1", e.side === "home" && "flex-row-reverse")}>
+              {e.player_name && <PlayerPhoto id={e.player_id} name={e.player_name} size={22} />}
+              {e.player_name || eventLabel(e.event_type)}
+            </strong>
             <div className="text-xs text-muted-foreground">{e.detail || eventLabel(e.event_type)}</div>
           </div>
         </div>
@@ -245,11 +250,16 @@ function LineupNode({ player, away = false }: { player: LineupPlayer; away?: boo
     <>
       <span
         className={cn(
-          "grid size-7 shrink-0 place-items-center rounded-full border bg-background text-xs font-bold",
+          "relative grid shrink-0 place-items-center rounded-full border bg-background",
           away ? "border-sky-400" : "border-live",
         )}
       >
-        {player.num || "·"}
+        <PlayerPhoto id={player.id} name={player.name} />
+        {player.num && (
+          <span className="absolute -right-1 -bottom-1 rounded-full bg-background px-1 text-[10px] font-bold">
+            {player.num}
+          </span>
+        )}
       </span>
       <span className={positioned ? "rounded bg-background/90 p-1 text-xs" : "min-w-0 truncate text-sm"}>
         {player.name}

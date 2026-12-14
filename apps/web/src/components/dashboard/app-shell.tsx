@@ -272,6 +272,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             Personalize leagues &amp; teams →
           </Link>
+          <a href="/status" className="text-sm text-muted-foreground hover:text-live">
+            Service status →
+          </a>
           {user ? (
             <button onClick={signOut} className="flex items-center gap-2 text-muted-foreground">
               <LogOut size={16} />

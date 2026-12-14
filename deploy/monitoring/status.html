@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Service status · Scoreboard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090f17;color:#edf2f7;font:16px/1.55 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:clamp(32px,8vh,86px) 20px}
+header,li,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+a{color:#9feace;text-decoration:none}a:hover{text-decoration:underline}
+header b{font-size:19px;letter-spacing:-.6px}header b:before{content:"";display:inline-block;width:16px;height:16px;border:4px double #43e3ac;border-radius:50%;vertical-align:-4px;margin-right:10px}
+small,footer,p{color:#9aacc0;font-size:14px}small{display:block;margin:60px 0 12px;text-transform:uppercase;letter-spacing:2px;font-weight:600;font-size:11px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;letter-spacing:-1.2px;margin:0}p{margin:12px 0 30px}
+ul{list-style:none;margin:0;padding:0 22px;background:#101b28;border:1px solid #263445;border-radius:18px}
+li{padding:20px 0;font-weight:550}li+li{border-top:1px solid #263445}
+li span{font-size:13px;white-space:nowrap}li span:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin-right:7px}
+.off,.unknown{color:#9aacc0}.ok{color:#51e4b0}.degraded{color:#ffcb78}.down{color:#ff9696}footer{margin:18px 0;flex-wrap:wrap;font-size:12px}button{font:inherit;background:none;border:none;color:#9feace;cursor:pointer;padding:8px}
+@media(max-width:440px){li{font-size:14px}ul{padding:0 14px}li span{font-size:12px}}
+</style>
+<main>
+<header><b>Scoreboard</b><a href="/matches">Back to matches →</a></header>
+<small>Service status</small>
+<h1 id="headline" aria-live="polite">Checking services…</h1>
+<p id="note">Checks run every minute.</p>
+<ul id="services"></ul>
+<footer><span id="stamp"></span><button id="reload">↻ Refresh</button></footer>
+<p>AI status reflects actual requests in the past hour. Cached reports do not count.</p>
+<noscript>Enable JavaScript to view live service status.</noscript>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const names={unknown:"Unverified",off:"Disabled",ok:"Operational",degraded:"Degraded",down:"Unavailable"};
+let busy=false;
+async function refresh(){
+ if(busy)return;
+ busy=true;
+ try{
+  const response=await fetch('/status/data.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  const checked=new Date(data.checked*1000);
+  const rows=Object.entries(data.services);
+  if(!rows.length||!data.checked||Math.abs(Date.now()-checked)>180000)throw Error();
+  const states=Object.values(data.services);
+  const state=states.includes('down')?'down':states.includes('degraded')?'degraded':states.includes('unknown')?'unknown':'ok';
+  $('headline').className=state;
+  $('headline').textContent={unknown:"Some checks are pending",ok:"All enabled services operational",degraded:"Some data may be delayed",down:"Service interruption"}[state];
+  $('note').textContent=state==='unknown'?'No recent AI response to verify. Other checks run every minute.':state==='ok'?'Checks run every minute.':'Some features may show cached or incomplete data. Checks run every minute.';
+  $('services').replaceChildren(...rows.map(([name,status])=>{
+   const li=document.createElement('li'),badge=document.createElement('span');
+   li.textContent=name;badge.className=status;badge.textContent=names[status];li.append(badge);return li;
+  }));
+  $('stamp').textContent='Last checked '+checked.toLocaleString();
+ }catch{
+  $('services').replaceChildren();$('headline').className='degraded';
+  $('headline').textContent='Status unavailable';$('stamp').textContent='';
+  $('note').textContent='No recent checks are available. Retrying in one minute.';
+ }finally{busy=false}
+}
+$('reload').onclick=refresh;refresh();setInterval(refresh,60000);
+</script>
+</html>

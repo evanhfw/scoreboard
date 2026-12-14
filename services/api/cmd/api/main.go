@@ -128,7 +128,7 @@ func main() {
 		})
 		realtime.RegisterRoutes(api, hub)
 		alerts.RegisterRoutes(api, sessions, alertsdb.New(pool), waha, log)
-		ai.RegisterRoutes(api, ai.Deps{Pool: pool, Redis: rdb, Config: cfg, Logger: log})
+		ai.RegisterRoutes(api, ai.Deps{Metrics: reg, Pool: pool, Redis: rdb, Config: cfg, Logger: log})
 	})
 
 	srv := &http.Server{

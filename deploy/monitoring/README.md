@@ -1,0 +1,12 @@
+# Scoreboard monitoring
+
+The VPS runs one unprivileged systemd timer. Caddy serves the most recent snapshot independently of the application. Prometheus and Grafana use the existing monitoring stack on the host.
+
+1. Create a system account named `scoreboard-check`. Install `check.py` under `/opt/scoreboard-monitor/` and both systemd units under `/etc/systemd/system/`. Install Python 3 and curl. Put only `ESPN_PROXY_URL` and optionally `WAHA_BASE_URL` in root-only `/etc/scoreboard-check.env`. Both environments currently use the same ESPN egress. Use URLs without credentials. Run `systemctl daemon-reload` and `systemctl enable --now scoreboard-check.timer`.
+2. Copy `status.html` to `/srv/scoreboard-status.html`. Import `status.caddy` at the top level before both site definitions. Place `import scoreboard_status production` or `import scoreboard_status staging` inside the matching site before its catch-all handler. Keep staging Basic Auth in place. Reload Caddy. Verify `/status`, `/status/data.json` and loopback `127.0.0.1:19184/metrics`. Never expose the whole state directory.
+3. Append the entries from `prometheus.fragment.yml` under the existing `scrape_configs` once. The Prometheus container uses host networking. Validate with promtool before sending SIGHUP. Confirm all three targets are up.
+4. Render `python3 dashboard.py > scoreboard.json` into the Grafana dashboards provisioning directory. The datasource UID is `prometheus`. The dashboard UID is `scoreboard-health`.
+
+The user page marks snapshots older than three minutes unavailable. It checks priority league freshness against the 30-minute idle poll plus five minutes of tolerance. The player check uses ESPN athlete 238262 as a canary. Update this ID if the player stops appearing in the active competition or starts a season without minutes. A single sample cannot establish coverage of every player. A transport failure has HTTP code 0. Unused ESPN routes are comparisons only. WAHA checks HTTP reachability, and AI checks model listing without spending quota. Neither verifies delivery or inference. A host-wide failure requires independent off-host monitoring.
+
+AI inference health uses actual provider responses, excluding cache hits, cancellations and client-side stream write failures. The public page displays Unverified after an hour without results or after the API restarts, until a fresh response. The previous production release lacks these metrics and has AI disabled.

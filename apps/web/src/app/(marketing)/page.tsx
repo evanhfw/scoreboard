@@ -54,6 +54,7 @@ export default function MarketingHome() {
         <a href="#top" className="mr-auto flex items-center gap-2 font-bold text-white"><img src="/icons/scoreboard.svg" alt="" width="26" height="26" />Scoreboard</a>
         <a href="#faq" className="hover:text-white">FAQ</a>
         <Link href="/signin" className="hover:text-white">Sign in</Link>
+        <a href="/status" className="hover:text-white">Service status</a>
       </footer>
     </div>
   );

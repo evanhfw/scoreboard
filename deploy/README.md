@@ -1,28 +1,27 @@
-# PitchPulse production deployment
+# Scoreboard production deployment
 
-The [release workflow](../.github/workflows/release.yml) publishes API and web
-images to GHCR. After both images publish for a commit on `main`, the dedicated
-`pitchpulse-sumo-jkt` runner pulls the matching full-SHA tags and restarts the
-production stack. Postgres and Redis use the `pitchpulse-prod_*` named volumes.
+The [release workflow](../.github/workflows/release.yml) publishes the API
+and web images to GitHub Container Registry. On pushes to `main`, a
+GitHub-hosted runner joins the tailnet using OIDC and connects to the
+deployment host over SSH. The host pulls both images for the same commit,
+starts the Compose stack, and checks the API and web endpoints.
 
-The runner invokes `/usr/local/sbin/pitchpulse-deploy` using sudo. The script
-uses the job token for GHCR and keeps its Docker credentials in a temporary
-directory. Install the helper and the Compose, schema, and broadcasts files in
-`/opt/pitchpulse` as root when their contents change. Host secrets live in
-`/opt/pitchpulse/deploy/.env`.
+PostgreSQL and Redis keep their data in the `pitchpulse-prod_*` named
+volumes. Install the Compose, schema, and broadcasts files in
+`/opt/pitchpulse` as root when their contents change. Keep production
+settings in `/opt/pitchpulse/deploy/.env` on the host.
 
 Tailscale Serve forwards HTTPS port 8453 to the web container's loopback port.
-The web server also forwards API and health requests. The ESPN proxy runs as
-`rondo-espn.service` on Armbian with Tinyproxy bound to its tailnet IP and an
-allowlist for sumo-jkt. The API uses it through `ESPN_PROXY_URL`.
+The web server forwards API and health requests. For hosts that cannot reach
+ESPN directly, set `ESPN_PROXY_URL` to an [egress proxy](egress/README.md).
 
-## Deploy from a GitHub-hosted runner
+## Configure the hosted deploy job
 
-The tailnet deploy job uses the `scoreboard-production` GitHub environment.
-Restrict that environment to the `main` branch. Set the environment variables
-`TS_CLIENT_ID`, `TS_AUDIENCE`, and `DEPLOY_HOST`, plus the environment secrets
-`DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. Use a Tailscale federated identity
-for this repo and environment. Grant `tag:scoreboard-ci` access only to the
+The job uses the `scoreboard-production` GitHub environment. Restrict the
+environment to the `main` branch. Set the environment variables `TS_CLIENT_ID`
+and `TS_AUDIENCE`, and the environment secrets `DEPLOY_HOST`, `DEPLOY_SSH_KEY`,
+and `DEPLOY_KNOWN_HOSTS`. Bind the Tailscale federated identity to the repo's
+OIDC subject and environment. Grant `tag:scoreboard-ci` access only to the
 deployment host's SSH port. See the
 [Tailscale GitHub Action guide](https://tailscale.com/docs/integrations/github/github-action?tab=federated+oidc+identity).
 
@@ -31,12 +30,13 @@ dedicated deploy key for the `scoreboard-deploy` account with `restrict`, a
 tailnet source restriction, and a forced command that runs
 `sudo -n /usr/local/sbin/scoreboard-ssh-deploy`. Limit sudo to that command
 with no arguments. The command receives the validated image tag and temporary
-GHCR credentials over stdin.
+GHCR credentials over stdin. Install `pitchpulse-deploy` alongside it as
+root. Docker registry credentials are stored in a temporary directory for
+the duration of each deployment.
 
 Set the repository variable `SCOREBOARD_DEPLOY_TRANSPORT=tailscale` to route
 the next main release through the hosted deploy job. Verify the release job,
-deployed image tags, and service health. Stop and deregister the old
-self-hosted runner before changing repository visibility to public.
+deployed image tags, and service health.
 
 ## Upgrade an existing PostgreSQL volume
 

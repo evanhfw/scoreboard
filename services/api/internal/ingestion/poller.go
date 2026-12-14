@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"time"
 
@@ -378,15 +379,15 @@ func (p *Poller) syncLeague(ctx context.Context, league LeagueInfo, now time.Tim
 			LeagueID:        row.LeagueID,
 			Season:          row.Season,
 			TeamID:          row.TeamID,
-			Rank:            int32(row.Rank),
-			Played:          int32(row.Played),
-			Won:             int32(row.Won),
-			Drawn:           int32(row.Drawn),
-			Lost:            int32(row.Lost),
-			Gf:              int32(row.GF),
-			Ga:              int32(row.GA),
-			Gd:              int32(row.GD),
-			Points:          int32(row.Points),
+			Rank:            databaseStat(row.Rank),
+			Played:          databaseStat(row.Played),
+			Won:             databaseStat(row.Won),
+			Drawn:           databaseStat(row.Drawn),
+			Lost:            databaseStat(row.Lost),
+			Gf:              databaseStat(row.GF),
+			Ga:              databaseStat(row.GA),
+			Gd:              databaseStat(row.GD),
+			Points:          databaseStat(row.Points),
 			Form:            row.Form,
 			ProgressionJson: progression,
 		}); err != nil {
@@ -394,6 +395,14 @@ func (p *Poller) syncLeague(ctx context.Context, league LeagueInfo, now time.Tim
 		}
 	}
 	return nil
+}
+
+// Treat provider values outside PostgreSQL integer bounds as missing stats.
+func databaseStat(value int) int32 {
+	if value < math.MinInt32 || value > math.MaxInt32 {
+		return 0
+	}
+	return int32(value)
 }
 
 func saveRoster(ctx context.Context, st Store, teamID string, players []PlayerInfo) error {
@@ -407,9 +416,9 @@ func saveRoster(ctx context.Context, st Store, teamID string, players []PlayerIn
 			TeamID:       teamID,
 			Name:         player.Name,
 			Position:     player.Position,
-			JerseyNumber: int32(player.Jersey),
-			Goals:        int32(player.Goals),
-			Assists:      int32(player.Assists),
+			JerseyNumber: databaseStat(player.Jersey),
+			Goals:        databaseStat(player.Goals),
+			Assists:      databaseStat(player.Assists),
 			StatsJson:    stats,
 		}); err != nil {
 			return err

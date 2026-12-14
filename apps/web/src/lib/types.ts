@@ -116,6 +116,7 @@ export interface TeamDetail {
   team: TeamRef & { league_id: string; venue: string; form_last5: string };
   league?: LeagueRef;
   fdr: FDRFixture[];
+  season_points?: number;
   progression: { matchday: number; points: number }[];
 }
 

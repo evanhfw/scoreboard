@@ -194,10 +194,11 @@ func (h *handler) team(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := struct {
-		Team        teamDetail         `json:"team"`
-		League      *leagueRef         `json:"league,omitempty"`
-		FDR         []fdrFixture       `json:"fdr"`
-		Progression []progressionPoint `json:"progression"`
+		Team         teamDetail         `json:"team"`
+		League       *leagueRef         `json:"league,omitempty"`
+		FDR          []fdrFixture       `json:"fdr"`
+		SeasonPoints *int32             `json:"season_points,omitempty"`
+		Progression  []progressionPoint `json:"progression"`
 	}{
 		Team: teamDetail{
 			ID: team.ID, Name: team.Name, ShortName: team.ShortName, LogoURL: team.LogoUrl,
@@ -215,6 +216,17 @@ func (h *handler) team(w http.ResponseWriter, r *http.Request) {
 	rankByTeam := make(map[string]int, len(table))
 	for _, row := range table {
 		rankByTeam[row.TeamID] = int(row.Rank)
+		if row.TeamID == team.ID {
+			resp.SeasonPoints = &row.Points
+			var totals []int
+			if json.Unmarshal(row.ProgressionJson, &totals) == nil &&
+				len(totals) > 0 && len(totals) == int(row.Played) &&
+				totals[len(totals)-1] == int(row.Points) {
+				for i, points := range totals {
+					resp.Progression = append(resp.Progression, progressionPoint{Matchday: i + 1, Points: points})
+				}
+			}
+		}
 	}
 	total := len(table)
 	if total == 0 {
@@ -235,20 +247,6 @@ func (h *handler) team(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	finished, err := h.q.FinishedMatchesByTeam(r.Context(), matchesdb.FinishedMatchesByTeamParams{HomeTeamID: team.ID, Limit: 38})
-	if err == nil {
-		points := 0
-		for i, m := range finished {
-			switch {
-			case m.HomeScore > m.AwayScore && m.HomeTeamID == team.ID,
-				m.AwayScore > m.HomeScore && m.AwayTeamID == team.ID:
-				points += 3
-			case m.HomeScore == m.AwayScore:
-				points++
-			}
-			resp.Progression = append(resp.Progression, progressionPoint{Matchday: i + 1, Points: points})
-		}
-	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 

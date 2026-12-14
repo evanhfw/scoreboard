@@ -57,6 +57,7 @@ type Poller struct {
 
 	prev                map[string]matchSnapshot
 	summarized          map[string]string
+	history             map[string]map[string][]int
 	lastPreviousDayPoll map[string]time.Time
 	lastStandings       time.Time
 	lastRoster          time.Time
@@ -131,6 +132,7 @@ func newPoller(provider FootballDataProvider, store Store, bus Publisher, live, 
 		idleEvery:           idle,
 		prev:                make(map[string]matchSnapshot),
 		summarized:          make(map[string]string),
+		history:             make(map[string]map[string][]int),
 		lastPreviousDayPoll: make(map[string]time.Time),
 		now:                 time.Now,
 	}
@@ -321,7 +323,12 @@ func (p *Poller) syncStandings(ctx context.Context) {
 			p.log.Warn("ingestion_standings_failed", "league", league.ID, "err", err)
 			continue
 		}
+		history := p.leagueHistory(ctx, rows, now)
 		for _, row := range rows {
+			var progression []byte
+			if series := history[row.TeamID]; len(series) > 0 && completeHistory(series, row) {
+				progression, _ = json.Marshal(series)
+			}
 			shortName := row.TeamShortName
 			if shortName == "" {
 				shortName = row.TeamName
@@ -338,19 +345,20 @@ func (p *Poller) syncStandings(ctx context.Context) {
 				}
 			}
 			if err := p.store.UpsertStanding(ctx, matchesdb.UpsertStandingParams{
-				LeagueID: row.LeagueID,
-				Season:   row.Season,
-				TeamID:   row.TeamID,
-				Rank:     int32(row.Rank),
-				Played:   int32(row.Played),
-				Won:      int32(row.Won),
-				Drawn:    int32(row.Drawn),
-				Lost:     int32(row.Lost),
-				Gf:       int32(row.GF),
-				Ga:       int32(row.GA),
-				Gd:       int32(row.GD),
-				Points:   int32(row.Points),
-				Form:     row.Form,
+				LeagueID:        row.LeagueID,
+				Season:          row.Season,
+				TeamID:          row.TeamID,
+				Rank:            int32(row.Rank),
+				Played:          int32(row.Played),
+				Won:             int32(row.Won),
+				Drawn:           int32(row.Drawn),
+				Lost:            int32(row.Lost),
+				Gf:              int32(row.GF),
+				Ga:              int32(row.GA),
+				Gd:              int32(row.GD),
+				Points:          int32(row.Points),
+				Form:            row.Form,
+				ProgressionJson: progression,
 			}); err != nil {
 				p.log.Warn("ingestion_upsert_standing_failed", "team", row.TeamID, "err", err)
 			}

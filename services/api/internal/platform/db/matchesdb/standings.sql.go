@@ -25,7 +25,7 @@ func (q *Queries) LatestSeason(ctx context.Context, leagueID string) (string, er
 const listStandings = `-- name: ListStandings :many
 SELECT
     s.league_id, s.season, s.team_id, s.rank, s.played, s.won, s.drawn, s.lost,
-    s.gf, s.ga, s.gd, s.points, s.form,
+    s.gf, s.ga, s.gd, s.points, s.form, s.progression_json,
     t.name AS team_name, t.short_name AS team_short_name, t.logo_url AS team_logo_url
 FROM standings s
 JOIN teams t ON t.id = s.team_id
@@ -39,22 +39,23 @@ type ListStandingsParams struct {
 }
 
 type ListStandingsRow struct {
-	LeagueID      string `json:"league_id"`
-	Season        string `json:"season"`
-	TeamID        string `json:"team_id"`
-	Rank          int32  `json:"rank"`
-	Played        int32  `json:"played"`
-	Won           int32  `json:"won"`
-	Drawn         int32  `json:"drawn"`
-	Lost          int32  `json:"lost"`
-	Gf            int32  `json:"gf"`
-	Ga            int32  `json:"ga"`
-	Gd            int32  `json:"gd"`
-	Points        int32  `json:"points"`
-	Form          string `json:"form"`
-	TeamName      string `json:"team_name"`
-	TeamShortName string `json:"team_short_name"`
-	TeamLogoUrl   string `json:"team_logo_url"`
+	LeagueID        string `json:"league_id"`
+	Season          string `json:"season"`
+	TeamID          string `json:"team_id"`
+	Rank            int32  `json:"rank"`
+	Played          int32  `json:"played"`
+	Won             int32  `json:"won"`
+	Drawn           int32  `json:"drawn"`
+	Lost            int32  `json:"lost"`
+	Gf              int32  `json:"gf"`
+	Ga              int32  `json:"ga"`
+	Gd              int32  `json:"gd"`
+	Points          int32  `json:"points"`
+	Form            string `json:"form"`
+	ProgressionJson []byte `json:"progression_json"`
+	TeamName        string `json:"team_name"`
+	TeamShortName   string `json:"team_short_name"`
+	TeamLogoUrl     string `json:"team_logo_url"`
 }
 
 func (q *Queries) ListStandings(ctx context.Context, arg ListStandingsParams) ([]ListStandingsRow, error) {
@@ -80,6 +81,7 @@ func (q *Queries) ListStandings(ctx context.Context, arg ListStandingsParams) ([
 			&i.Gd,
 			&i.Points,
 			&i.Form,
+			&i.ProgressionJson,
 			&i.TeamName,
 			&i.TeamShortName,
 			&i.TeamLogoUrl,
@@ -191,8 +193,8 @@ func (q *Queries) TopScorers(ctx context.Context, arg TopScorersParams) ([]TopSc
 }
 
 const upsertStanding = `-- name: UpsertStanding :exec
-INSERT INTO standings (league_id, season, team_id, rank, played, won, drawn, lost, gf, ga, gd, points, form)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO standings (league_id, season, team_id, rank, played, won, drawn, lost, gf, ga, gd, points, form, progression_json)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::jsonb, '[]'::jsonb))
 ON CONFLICT (league_id, season, team_id) DO UPDATE SET
     rank = EXCLUDED.rank,
     played = EXCLUDED.played,
@@ -204,23 +206,29 @@ ON CONFLICT (league_id, season, team_id) DO UPDATE SET
     gd = EXCLUDED.gd,
     points = EXCLUDED.points,
     form = EXCLUDED.form,
+    progression_json = CASE
+        WHEN EXCLUDED.progression_json <> '[]'::jsonb THEN EXCLUDED.progression_json
+        WHEN standings.played = EXCLUDED.played AND standings.points = EXCLUDED.points THEN standings.progression_json
+        ELSE '[]'::jsonb
+    END,
     updated_at = NOW()
 `
 
 type UpsertStandingParams struct {
-	LeagueID string `json:"league_id"`
-	Season   string `json:"season"`
-	TeamID   string `json:"team_id"`
-	Rank     int32  `json:"rank"`
-	Played   int32  `json:"played"`
-	Won      int32  `json:"won"`
-	Drawn    int32  `json:"drawn"`
-	Lost     int32  `json:"lost"`
-	Gf       int32  `json:"gf"`
-	Ga       int32  `json:"ga"`
-	Gd       int32  `json:"gd"`
-	Points   int32  `json:"points"`
-	Form     string `json:"form"`
+	LeagueID        string `json:"league_id"`
+	Season          string `json:"season"`
+	TeamID          string `json:"team_id"`
+	Rank            int32  `json:"rank"`
+	Played          int32  `json:"played"`
+	Won             int32  `json:"won"`
+	Drawn           int32  `json:"drawn"`
+	Lost            int32  `json:"lost"`
+	Gf              int32  `json:"gf"`
+	Ga              int32  `json:"ga"`
+	Gd              int32  `json:"gd"`
+	Points          int32  `json:"points"`
+	Form            string `json:"form"`
+	ProgressionJson []byte `json:"progression_json"`
 }
 
 func (q *Queries) UpsertStanding(ctx context.Context, arg UpsertStandingParams) error {
@@ -238,6 +246,7 @@ func (q *Queries) UpsertStanding(ctx context.Context, arg UpsertStandingParams) 
 		arg.Gd,
 		arg.Points,
 		arg.Form,
+		arg.ProgressionJson,
 	)
 	return err
 }

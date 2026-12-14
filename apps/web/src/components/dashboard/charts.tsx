@@ -38,12 +38,16 @@ export function ProgressionChart({ data }: { data: { matchday: number; points: n
           tickLine={false}
           axisLine={false}
           tick={{ fill: "#94A3B8", fontSize: 10 }}
-          tickFormatter={(v: number) => `MD${v}`}
+          tickFormatter={(v: number) => `M${v}`}
         />
-        <YAxis width={28} tickLine={false} axisLine={false} tick={{ fill: "#94A3B8", fontSize: 10 }} />
-        <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+        <YAxis allowDecimals={false} width={28} tickLine={false} axisLine={false} tick={{ fill: "#94A3B8", fontSize: 10 }} />
+        <ChartTooltip
+          cursor={false}
+          content={<ChartTooltipContent labelFormatter={(_, payload) => `Match ${payload[0]?.payload.matchday}`} />}
+        />
         <Area
-          type="monotone"
+          type="linear"
+          dot={{ r: 2, fill: "#10B981" }}
           dataKey="points"
           stroke="#10B981"
           strokeWidth={2}

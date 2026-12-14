@@ -27,7 +27,20 @@ The manual trigger controls timing. Anyone able to dispatch this workflow
 on main can promote the staged version. Install both host scripts together
 before merging the workflow. Legacy pushes will also go to staging.
 
-PostgreSQL and Redis keep their data in the `pitchpulse-prod_*` named
+Both stacks use the production PostgreSQL instance. Create the internal Docker
+network pitchpulse-staging-db and attach pitchpulse-prod-postgres-1 with alias
+shared-pg. Create a non-superuser login scoreboard_staging with a separate
+password matching staging POSTGRES_PASSWORD and a 16-connection limit.
+Create pitchpulse_staging owned by this login, revoke public CONNECT there,
+and apply db/schema.sql as that login. Prepend these pg_hba.conf rules and
+reload PostgreSQL before connecting staging.
+
+```text
+host pitchpulse_staging scoreboard_staging all scram-sha-256
+host all scoreboard_staging all reject
+```
+
+Redis has a separate container and volume per project. Production PostgreSQL and Redis keep their data in the `pitchpulse-prod_*` named
 volumes. Install the Compose, schema, and broadcasts files in
 `/opt/pitchpulse` as root when their contents change. Keep production
 settings in `/opt/pitchpulse/deploy/.env` on the host.

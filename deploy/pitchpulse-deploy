@@ -38,8 +38,15 @@ case "$1" in
 esac
 
 "${compose[@]}" up -d --no-build --pull never --wait --wait-timeout 120
+# Restore the private staging link after replacement of the shared DB container.
+pg=pitchpulse-prod-postgres-1
+if ! docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$pg" |
+    grep -qx pitchpulse-staging-db; then
+  docker network connect --alias shared-pg pitchpulse-staging-db "$pg"
+fi
 check=(curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2)
 "${check[@]}" "http://127.0.0.1:$api_port/healthz"
+"${check[@]}" "http://127.0.0.1:$api_port/api/v1/matches" -o /dev/null
 "${check[@]}" "http://127.0.0.1:$web_port/" -o /dev/null
 if [[ $1 == staging ]]; then
   echo "$PITCHPULSE_IMAGE_TAG" > "$staging/verified-tag"

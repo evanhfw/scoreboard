@@ -16,6 +16,28 @@ The web server also forwards API and health requests. The ESPN proxy runs as
 `rondo-espn.service` on Armbian with Tinyproxy bound to its tailnet IP and an
 allowlist for sumo-jkt. The API uses it through `ESPN_PROXY_URL`.
 
+## Deploy from a GitHub-hosted runner
+
+The tailnet deploy job uses the `scoreboard-production` GitHub environment.
+Restrict that environment to the `main` branch. Set the environment variables
+`TS_CLIENT_ID`, `TS_AUDIENCE`, and `DEPLOY_HOST`, plus the environment secrets
+`DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. Use a Tailscale federated identity
+for this repo and environment. Grant `tag:scoreboard-ci` access only to the
+deployment host's SSH port. See the
+[Tailscale GitHub Action guide](https://tailscale.com/docs/integrations/github/github-action?tab=federated+oidc+identity).
+
+Install `scoreboard-ssh-deploy` under `/usr/local/sbin` as root. Authorize the
+dedicated deploy key for the `scoreboard-deploy` account with `restrict`, a
+tailnet source restriction, and a forced command that runs
+`sudo -n /usr/local/sbin/scoreboard-ssh-deploy`. Limit sudo to that command
+with no arguments. The command receives the validated image tag and temporary
+GHCR credentials over stdin.
+
+Set the repository variable `SCOREBOARD_DEPLOY_TRANSPORT=tailscale` to route
+the next main release through the hosted deploy job. Verify the release job,
+deployed image tags, and service health. Stop and deregister the old
+self-hosted runner before changing repository visibility to public.
+
 ## Upgrade an existing PostgreSQL volume
 
 The init script runs only on an empty volume. Before starting the updated API,

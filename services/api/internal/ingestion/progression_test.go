@@ -21,9 +21,9 @@ func TestSeasonProgressionAcrossCalendarYears(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("dates") {
 		case "2025":
-			fmt.Fprintf(w, `{"events":[%s,%s,%s]}`, fixture("second", "2025-12-20T15:00Z", 2025, "post", 1, 1), first, fixture("old", "2025-01-10T15:00Z", 2024, "post", 3, 0))
+			_, _ = fmt.Fprintf(w, `{"events":[%s,%s,%s]}`, fixture("second", "2025-12-20T15:00Z", 2025, "post", 1, 1), first, fixture("old", "2025-01-10T15:00Z", 2024, "post", 3, 0))
 		case "2026":
-			fmt.Fprintf(w, `{"events":[%s,%s,%s]}`, first, fixture("third", "2026-01-01T15:00Z", 2025, "post", 0, 1), fixture("live", "2026-01-20T15:00Z", 2025, "in", 0, 0))
+			_, _ = fmt.Fprintf(w, `{"events":[%s,%s,%s]}`, first, fixture("third", "2026-01-01T15:00Z", 2025, "post", 0, 1), fixture("live", "2026-01-20T15:00Z", 2025, "in", 0, 0))
 		default:
 			http.NotFound(w, r)
 		}

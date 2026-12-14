@@ -72,4 +72,4 @@ Use the root `.env` for local Compose and `deploy/.env` on the VPS. Keep secrets
 - Restart the API after changing the environment. Redis must be available for OTP. Codes expire after five minutes or five failed guesses. Requests are capped at one per minute and five per hour per email, 30 per hour per IP and 300 per 24-hour window across the deployment. The VPS override trusts the last forwarded IP from Caddy. Keep the API port private.
 - Test both methods at `/signin`. To exercise the real email flow locally, run `SMOKE_EMAIL=your-test-inbox@example.com bash scripts/smoke_test.sh` with a real test address and enter the code when prompted.
 
-Existing sessions retain their original expiry. Existing password hashes and OAuth records are preserved. Users who only had a private GitHub placeholder email need an account recovery plan before rollout.
+Existing sessions retain their original expiry. After updating the API, apply `services/api/db/migrations/0002_passwordless.sql` to existing databases to remove legacy password hashes. Users who only had a private GitHub placeholder email need an account recovery plan before rollout.

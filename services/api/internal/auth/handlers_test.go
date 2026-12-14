@@ -25,12 +25,14 @@ type testDB struct{ authdb.DBTX }
 func (testDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
 	return pgconn.CommandTag{}, nil
 }
-func (testDB) QueryRow(context.Context, string, ...any) pgx.Row { return testUser{} }
+func (testDB) QueryRow(_ context.Context, query string, _ ...any) pgx.Row {
+	return testUser{missing: strings.Contains(query, "GetUserByEmail")}
+}
 
-type testUser struct{}
+type testUser struct{ missing bool }
 
-func (testUser) Scan(dst ...any) error {
-	if len(dst) == 6 {
+func (row testUser) Scan(dst ...any) error {
+	if row.missing {
 		return pgx.ErrNoRows
 	}
 	*dst[0].(*uuid.UUID) = uuid.New()
@@ -54,7 +56,7 @@ func (i *inbox) SendOTP(_ context.Context, email, code string) error {
 func TestPasswordless(t *testing.T) {
 	server := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	mail := &inbox{}
 	router := chi.NewRouter()
 	q := authdb.New(testDB{})

@@ -17,13 +17,13 @@ DELETE FROM sessions WHERE id = $1;
 DELETE FROM sessions WHERE expires_at < NOW();
 
 -- name: CreateUser :one
-INSERT INTO users (email, password_hash, name)
-VALUES ($1, $2, $3)
+INSERT INTO users (email, name)
+VALUES ($1, $2)
 ON CONFLICT (email) DO NOTHING
 RETURNING id, email, name, role, spoiler_free_default;
 
 -- name: GetUserByEmail :one
-SELECT id, email, password_hash, name, role, spoiler_free_default
+SELECT id, email, name, role, spoiler_free_default
 FROM users
 WHERE lower(email) = lower($1);
 

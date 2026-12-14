@@ -22,9 +22,8 @@ func TestIntegrationSessionUser(t *testing.T) {
 
 	email := "it-" + uuid.NewString() + "@example.test"
 	user, err := q.CreateUser(ctx, authdb.CreateUserParams{
-		Email:        email,
-		PasswordHash: "",
-		Name:         "Integration User",
+		Email: email,
+		Name:  "Integration User",
 	})
 	if err != nil {
 		t.Fatalf("create user: %v", err)

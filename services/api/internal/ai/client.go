@@ -61,16 +61,25 @@ func (c *Client) Complete(ctx context.Context, system, user string) (string, err
 
 // Stream runs a streaming completion and calls onToken for every text delta.
 func (c *Client) Stream(ctx context.Context, system, user string, onToken func(string) error) error {
+	return c.StreamWithLimit(ctx, system, user, 0, onToken)
+}
+
+// StreamWithLimit runs a streaming completion with an optional max token cap.
+func (c *Client) StreamWithLimit(ctx context.Context, system, user string, maxTokens int64, onToken func(string) error) error {
 	if c == nil {
 		return ErrUnavailable
 	}
-	stream := c.api.Chat.Completions.NewStreaming(ctx, openai.ChatCompletionNewParams{
+	params := openai.ChatCompletionNewParams{
 		Model: c.model,
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.SystemMessage(system),
 			openai.UserMessage(user),
 		},
-	})
+	}
+	if maxTokens > 0 {
+		params.MaxCompletionTokens = openai.Int(maxTokens)
+	}
+	stream := c.api.Chat.Completions.NewStreaming(ctx, params)
 	defer func() { _ = stream.Close() }()
 	for stream.Next() {
 		chunk := stream.Current()

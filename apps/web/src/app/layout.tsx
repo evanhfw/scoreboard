@@ -11,15 +11,15 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Rondo — Football scores and stats",
-    template: "%s • Rondo",
+    default: "Scoreboard — Football scores and stats",
+    template: "%s • Scoreboard",
   },
   description:
     "Track live scores, fixtures, stats and AI match summaries.",
   manifest: "/manifest.json",
   icons: { apple: "/icons/icon-180.png" },
-  applicationName: "Rondo",
-  appleWebApp: { capable: true, title: "Rondo", statusBarStyle: "black-translucent" },
+  applicationName: "Scoreboard",
+  appleWebApp: { capable: true, title: "Scoreboard", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

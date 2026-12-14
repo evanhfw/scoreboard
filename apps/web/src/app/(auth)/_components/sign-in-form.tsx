@@ -47,7 +47,7 @@ export function SignInForm() {
   return (
     <div className="space-y-5 rounded-3xl border border-line bg-surface p-6">
       <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-white">Sign in to Rondo</h1>
+        <h1 className="text-xl font-extrabold tracking-tight text-white">Sign in to Scoreboard</h1>
         <p className="mt-1 text-xs text-muted-foreground">
           Sync pinned matches and favourite teams across devices.
         </p>

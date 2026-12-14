@@ -1,6 +1,6 @@
 {
-  "name": "Rondo — Football scores and stats",
-  "short_name": "Rondo",
+  "name": "Scoreboard — Football scores and stats",
+  "short_name": "Scoreboard",
   "description": "Follow live football scores, fixtures and match summaries.",
   "start_url": "/matches",
   "display": "standalone",

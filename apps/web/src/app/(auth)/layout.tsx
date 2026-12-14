@@ -27,8 +27,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
         <div className="relative z-10 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <img src="/icons/rondo.svg" alt="" width="34" height="34" />
-            <span className="text-base font-extrabold tracking-tight">Rondo</span>
+            <img src="/icons/scoreboard.svg" alt="" width="34" height="34" />
+            <span className="text-base font-extrabold tracking-tight">Scoreboard</span>
           </Link>
           <Link
             href="/"
@@ -66,7 +66,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
 
         <div className="relative z-10 text-xs text-muted-foreground">
-          Rondo · More than the score.
+          Scoreboard · More than the score.
         </div>
       </aside>
 
@@ -76,7 +76,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <ArrowLeft className="size-4" /> Back
             </Link>
-            <span className="flex items-center gap-2 text-sm font-bold"><img src="/icons/rondo.svg" width="24" height="24" alt="" />Rondo</span>
+            <span className="flex items-center gap-2 text-sm font-bold"><img src="/icons/scoreboard.svg" width="24" height="24" alt="" />Scoreboard</span>
           </div>
           <AuthTabs />
           {children}

@@ -108,6 +108,8 @@ func (p *Poller) extraBoards(ctx context.Context, now time.Time) []Scoreboard {
 
 // Bound concurrent on-demand work. Keys are only derived from stored IDs.
 type refreshCache struct {
+	seasons map[string]seasonInfo
+	players map[string]PlayerStats
 	mu      sync.Mutex
 	expires map[string]time.Time
 	slots   chan struct{}
@@ -136,6 +138,8 @@ func (p *Poller) refresh(ctx context.Context, key string, ttl time.Duration, loa
 				for k, expires := range cache.expires {
 					if !expires.After(now) {
 						delete(cache.expires, k)
+						delete(cache.players, k)
+						delete(cache.seasons, k)
 					}
 				}
 			}

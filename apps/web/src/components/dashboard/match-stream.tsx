@@ -48,7 +48,7 @@ export function MatchStream() {
               minute: event.minute ?? "",
               event_type: event.event_type,
               side: event.side,
-              player_id: "",
+              player_id: event.player_id ?? "",
               player_name: event.player_name ?? "",
               detail: event.detail ?? "",
             },

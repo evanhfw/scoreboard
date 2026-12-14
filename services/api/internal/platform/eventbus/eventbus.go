@@ -20,6 +20,7 @@ type MatchEventOccurred struct {
 	Minute     string    `json:"minute"`
 	EventType  string    `json:"event_type"` // goal, yellow, red, sub, shot
 	Side       string    `json:"side"`       // home, away
+	PlayerID   string    `json:"player_id,omitempty"`
 	PlayerName string    `json:"player_name"`
 	Detail     string    `json:"detail"`
 	IsBigMatch bool      `json:"is_big_match"`

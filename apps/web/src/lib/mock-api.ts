@@ -947,6 +947,12 @@ export async function mockApi<T = unknown>(
   }
 
   // Team detail
+  const squadMatch = path.match(/^\/api\/v1\/teams\/([^/]+)\/players$/);
+  if (squadMatch) {
+    const players = Object.values(PLAYERS).map((p) => p.player).filter((p) => p.team_id === squadMatch[1]);
+    return { players } as T;
+  }
+
   const teamMatch = path.match(/^\/api\/v1\/teams\/([^/]+)$/);
   if (teamMatch) {
     const id = decodeURIComponent(teamMatch[1]);

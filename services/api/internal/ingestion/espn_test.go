@@ -175,3 +175,55 @@ func TestClassifyReviewsAndDiscipline(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrentESPNFormats(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/apis/site/v2/sports/soccer/eng.1/summary", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"header":{"competitions":[{"competitors":[{"homeAway":"home","team":{"id":"1"}}]}]},
+  "keyEvents":[{"id":"123","scoringPlay":true,"team":{"id":"1"},"participants":[{"athlete":{"id":"9","displayName":"Scorer"}},{"athlete":{"id":"8","displayName":"Assist"}}]}],
+  "rosters":[{"team":{"id":"1"},"roster":[{"starter":true,"athlete":{"id":"9","displayName":"Scorer"},"jersey":"10","position":{"abbreviation":"F"}}]}]}`))
+	})
+	roster := []byte(`{"team":{"id":"1"},"athletes":[{"id":"9","displayName":"Scorer","statistics":{"splits":{"categories":[{"stats":[{"name":"totalGoals","value":4},{"name":"goalAssists","value":2}]}]}}}]}`)
+	mux.HandleFunc("/apis/site/v2/sports/soccer/eng.1/teams/1/roster", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(roster) })
+	mux.HandleFunc("/apis/site/v2/sports/soccer/idn.1/teams/1/roster", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"team":{"id":"1"},"athletes":[]}`))
+	})
+	mux.HandleFunc("/apis/site/v2/sports/soccer/afc.cup/teams/1/roster", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(roster) })
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	provider := ESPNProvider{BaseURL: server.URL, HTTPClient: server.Client()}
+	ctx := context.Background()
+	detail, err := provider.FetchMatchSummary(ctx, "eng.1", "12")
+	if err != nil || len(detail.Events) != 1 || detail.Events[0].PlayerName != "Scorer" || detail.Events[0].PlayerID != "9" || !strings.Contains(string(detail.Lineups), `"jersey":10`) || !strings.Contains(string(detail.Lineups), `"starter":true`) {
+		t.Fatalf("summary: %+v %v", detail, err)
+	}
+	squad, err := provider.FetchTeamRoster(ctx, "eng.1", "1")
+	if err != nil || len(squad) != 1 || squad[0].Goals != 4 || squad[0].Assists != 2 {
+		t.Fatalf("squad: %+v %v", squad, err)
+	}
+	squad, err = provider.FetchTeamRoster(ctx, "idn.1", "1")
+	if err != nil || len(squad) != 1 || squad[0].Goals != 0 || squad[0].Assists != 0 {
+		t.Fatalf("fallback roster: %+v %v", squad, err)
+	}
+}
+
+func TestCatalogGroupsSharedScoreboard(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/apis/site/v2/leagues/dropdown", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"leagues":[{"id":"700","slug":"eng.1","name":"Premier League"},{"id":"720","slug":"ger.1","name":"Bundesliga"}]}`))
+	})
+	mux.HandleFunc("/apis/site/v2/sports/soccer/all/scoreboard", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"events":[{"uid":"s:600~l:720~e:123","id":"123","date":"2026-12-13T14:00Z","competitions":[{"competitors":[{"homeAway":"home","team":{"id":"11"}},{"homeAway":"away","team":{"id":"22"}}]}]},{"uid":"s:600~l:700~e:456","id":"456","competitions":[{"competitors":[{"homeAway":"home","team":{"id":"33"}},{"homeAway":"away","team":{"id":"44"}}]}]}]}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	provider, err := NewESPNProvider(srv.URL, filepath.Join("testdata", "broadcasts.json"), srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPoller(provider, &fakeStore{}, nil, 0, 0, 0, nil)
+	boards := p.extraBoards(context.Background(), time.Date(2026, 12, 14, 1, 0, 0, 0, wib))
+	if len(boards) != 1 || boards[0].League.ID != "ger.1" || len(boards[0].Matches) != 1 || boards[0].Matches[0].ID != "123" {
+		t.Fatalf("boards: %+v", boards)
+	}
+}

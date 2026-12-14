@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, useQueries } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, isDemoMode } from "@/lib/api";
 import type {
   AISummary,
   DailyBrief,
   LeadersResponse,
+  LeagueRef,
   Match,
   MatchDetail,
   PlayerDetail,
@@ -187,6 +188,34 @@ export function useLeaders(leagueId: string) {
     queryKey: ["leaders", leagueId],
     queryFn: () => api<LeadersResponse>(`/api/v1/leagues/${encodeURIComponent(leagueId)}/leaders`),
     enabled: Boolean(leagueId),
+  });
+}
+
+export function useLeagueCatalog() {
+  return useQuery({
+    queryKey: ["league-catalog"],
+    enabled: !isDemoMode,
+    staleTime: 60 * 60_000,
+    queryFn: () => api<{ leagues: LeagueRef[] }>("/api/v1/leagues").then((r) => r.leagues),
+  });
+}
+
+interface SquadPlayer {
+  id: string;
+  name: string;
+  position: string;
+  jersey_number: number;
+}
+
+export function useSquad(id: string) {
+  return useQuery({
+    queryKey: ["squad", id],
+    enabled: Boolean(id),
+    staleTime: 15 * 60_000,
+    retry: false,
+    queryFn: () => api<{ players: SquadPlayer[] }>(
+      `/api/v1/teams/${encodeURIComponent(id)}/players`,
+    ).then((r) => r.players),
   });
 }
 

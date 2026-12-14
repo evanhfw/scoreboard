@@ -123,8 +123,8 @@ func main() {
 			Pool: pool, Redis: rdb, Sessions: sessions, Config: cfg, Logger: log,
 		})
 		api.Route("/api/v1", func(v1 chi.Router) {
-			matches.RegisterRoutes(v1, matches.Deps{Pool: pool, Redis: rdb})
-			analytics.RegisterRoutes(v1, analytics.Deps{Pool: pool})
+			matches.RegisterRoutes(v1, matches.Deps{Pool: pool, Redis: rdb, Poller: poller})
+			analytics.RegisterRoutes(v1, analytics.Deps{Pool: pool, Poller: poller})
 		})
 		realtime.RegisterRoutes(api, hub)
 		alerts.RegisterRoutes(api, sessions, alertsdb.New(pool), waha, log)

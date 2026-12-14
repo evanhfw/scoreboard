@@ -13,22 +13,28 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pitchpulse/api/internal/ingestion"
 	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
 	"github.com/pitchpulse/api/internal/platform/httpx"
 )
 
 // Deps are the shared infrastructure handles needed by the analytics API.
 type Deps struct {
-	Pool *pgxpool.Pool
+	Poller *ingestion.Poller
+	Pool   *pgxpool.Pool
 }
 
 type handler struct {
-	q *matchesdb.Queries
+	pool   *pgxpool.Pool
+	poller *ingestion.Poller
+	q      *matchesdb.Queries
 }
 
 // RegisterRoutes mounts the standings, leaders, team and player analytics endpoints.
 func RegisterRoutes(r chi.Router, deps Deps) {
-	h := &handler{q: matchesdb.New(deps.Pool)}
+	h := &handler{pool: deps.Pool, poller: deps.Poller, q: matchesdb.New(deps.Pool)}
+	r.Get("/leagues", h.leagues)
+	r.Get("/teams/{id}/players", h.squad)
 	r.Get("/leagues/{id}/standings", h.standings)
 	r.Get("/leagues/{id}/leaders", h.leaders)
 	r.Get("/teams/{id}", h.team)
@@ -69,6 +75,11 @@ func (h *handler) standings(w http.ResponseWriter, r *http.Request) {
 	leagueID := chi.URLParam(r, "id")
 	season := strings.TrimSpace(r.URL.Query().Get("season"))
 	if season == "" {
+		if h.poller != nil {
+			if _, err := h.q.GetLeague(r.Context(), leagueID); err == nil {
+				_ = h.poller.RefreshLeague(r.Context(), leagueID)
+			}
+		}
 		latest, err := h.q.LatestSeason(r.Context(), leagueID)
 		if err != nil {
 			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load standings")

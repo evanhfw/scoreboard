@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   useFavorites,
+  useLeagueCatalog,
   useMe,
   useSearch,
   useTeam,
@@ -179,7 +180,10 @@ export function PersonalNav() {
   const { leagues } = usePreferences();
   const toggleLeague = useToggleLeague();
 
-  const followedLeagues = competitions.filter((c) => leagues.includes(c.id));
+  const catalog = useLeagueCatalog();
+  const followedLeagues = leagues.map((id) => competitions.find((c) => c.id === id) ?? {
+    id, label: catalog.data?.find((c) => c.id === id)?.name ?? id, flag: "⚽",
+  });
   const otherLeagues = competitions.filter((c) => !leagues.includes(c.id));
 
   return (

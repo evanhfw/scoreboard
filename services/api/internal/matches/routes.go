@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
+	"github.com/pitchpulse/api/internal/ingestion"
 	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
 	"github.com/pitchpulse/api/internal/platform/httpx"
 )
@@ -27,19 +28,21 @@ var validStatuses = map[string]bool{
 
 // Deps are the shared infrastructure handles needed by the read-only match API.
 type Deps struct {
-	Pool  *pgxpool.Pool
-	Redis *goredis.Client
+	Poller *ingestion.Poller
+	Pool   *pgxpool.Pool
+	Redis  *goredis.Client
 }
 
 type handler struct {
-	q   *matchesdb.Queries
-	rdb *goredis.Client
-	now func() time.Time
+	poller *ingestion.Poller
+	q      *matchesdb.Queries
+	rdb    *goredis.Client
+	now    func() time.Time
 }
 
 // RegisterRoutes mounts /matches, /matches/{id}, /matches/{id}/ics and /search on r.
 func RegisterRoutes(r chi.Router, deps Deps) {
-	h := &handler{q: matchesdb.New(deps.Pool), rdb: deps.Redis, now: time.Now}
+	h := &handler{poller: deps.Poller, q: matchesdb.New(deps.Pool), rdb: deps.Redis, now: time.Now}
 	r.Get("/matches", h.list)
 	r.Get("/matches/{id}", h.get)
 	r.Get("/matches/{id}/ics", h.getICS)
@@ -207,6 +210,23 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "db_error", "failed to load match events")
 		return
+	}
+	if h.poller != nil && (row.Status == "LIVE" || row.Status == "FINISHED") {
+		namedGoals := 0
+		for _, e := range events {
+			if (e.EventType == "goal" || e.EventType == "own_goal") && e.PlayerName != "" {
+				namedGoals++
+			}
+		}
+		missing := namedGoals < int(row.HomeScore+row.AwayScore)
+		if h.poller.RefreshSummary(r.Context(), row.LeagueID, row.ID, row.Status, missing) {
+			if updated, err := h.q.GetMatch(r.Context(), id); err == nil {
+				row = updated
+			}
+			if updated, err := h.q.ListMatchEvents(r.Context(), id); err == nil {
+				events = updated
+			}
+		}
 	}
 	meetings, err := h.q.PreviousMeetings(r.Context(), matchesdb.PreviousMeetingsParams{HomeTeamID: row.HomeTeamID, AwayTeamID: row.AwayTeamID, KickoffAt: row.KickoffAt})
 	if err != nil {

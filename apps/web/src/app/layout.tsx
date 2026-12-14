@@ -20,9 +20,11 @@ export const metadata: Metadata = {
   icons: { apple: "/icons/icon-180.png" },
   applicationName: "Scoreboard",
   appleWebApp: { capable: true, title: "Scoreboard", statusBarStyle: "black-translucent" },
+  other: { "darkreader-lock": "" },
 };
 
 export const viewport: Viewport = {
+  colorScheme: "dark",
   themeColor: "#0B0F17",
   width: "device-width",
   initialScale: 1,

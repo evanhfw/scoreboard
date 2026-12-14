@@ -18,10 +18,10 @@ import type { Match } from "@/lib/types";
 import { useUI } from "@/stores/ui";
 import { cn } from "@/lib/utils";
 import { useMatches, usePinResults } from "./queries";
-import { LiveTracker, MomentumStrip, useGoalFlash } from "./live-tracker";
+import { MomentumStrip, useGoalFlash } from "./live-tracker";
 import { PinButton } from "./match-row";
 import { Scoreboard } from "./spotlight";
-import { eventLabel, matchEvents, teamShort } from "./format";
+import { eventLabel, matchEvents, teamName, teamShort } from "./format";
 import { usePreferences } from "./preferences";
 import { EmptyBox, LoadingBlock, QueryError } from "./bits";
 import { LastUpdate, useSnapshot } from "./match-stream";
@@ -48,6 +48,7 @@ function WallTile({
   const m = q.data?.match ?? match;
   const hidden = useUI((s) => s.spoilerFree) && m.status === "FINISHED";
   const flash = useGoalFlash(m, onGoal);
+  const lastEvent = hidden ? undefined : matchEvents(q.data?.events ?? []).at(-1);
   return (
     <article
       onDragOver={(e) => e.preventDefault()}
@@ -92,10 +93,20 @@ function WallTile({
         </p>
       )}
       {!hidden && (
-        <>
-          <LiveTracker match={m} events={q.data?.events ?? []} small={!focused} />
+        <div className="space-y-3">
+          {lastEvent && (
+            <p aria-live="polite" className="truncate text-xs text-muted-foreground">
+              <span className="font-semibold tabular-nums text-live">{lastEvent.minute}</span>
+              {" · "}
+              {eventLabel(lastEvent.event_type)}
+              {" · "}
+              <span className="text-foreground">
+                {lastEvent.player_name || teamName(m, lastEvent.side)}
+              </span>
+            </p>
+          )}
           <MomentumStrip match={m} compact={!focused} />
-        </>
+        </div>
       )}
       {q.isError && (
         <button onClick={() => q.refetch()} className="text-xs text-amber-300">

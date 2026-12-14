@@ -1,3 +1,7 @@
+import { mockApi, mockPostSSE, mockSubscribeSSE } from "./mock-api";
+
+export const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -13,6 +17,9 @@ export class ApiError extends Error {
 type ApiOptions = Omit<RequestInit, "body"> & { body?: unknown };
 
 export async function api<T = unknown>(path: string, options: ApiOptions = {}): Promise<T> {
+  if (isDemoMode) {
+    return mockApi<T>(path, options);
+  }
   const { body, headers, ...rest } = options;
   const res = await fetch(path, {
     credentials: "include",
@@ -51,6 +58,9 @@ export function subscribeSSE(
   handlers: Record<string, (data: unknown) => void>,
   onConnection?: (connected: boolean) => void,
 ): () => void {
+  if (isDemoMode) {
+    return mockSubscribeSSE(path, handlers, onConnection);
+  }
   const source = new EventSource(path, { withCredentials: true });
   source.onopen = () => onConnection?.(true);
   source.onerror = () => onConnection?.(false);
@@ -74,6 +84,9 @@ export async function postSSE(
   onEvent: (event: string, data: unknown) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  if (isDemoMode) {
+    return mockPostSSE(path, body, onEvent, signal);
+  }
   const res = await fetch(path, {
     method: "POST",
     credentials: "include",

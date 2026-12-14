@@ -8,7 +8,7 @@ import { useUI } from "@/stores/ui";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyBox, FormBadges, LoadingBlock, QueryError, TeamLogo } from "./bits";
 import { AiSlot } from "./ai-slot";
-import { LiveTracker, MomentumStrip } from "./live-tracker";
+import { MomentumStrip } from "./live-tracker";
 import { useMatch, useTeam, usePlayer } from "./queries";
 import {
   asLineups,
@@ -69,7 +69,6 @@ function MatchContent({ detail }: { detail: MatchDetail }) {
   }, []);
   function explore(label: string) {
     setMinute(label);
-    document.getElementById("match-timeline")?.scrollIntoView({ block: "start" });
   }
   return (
     <>
@@ -157,7 +156,6 @@ function MatchContent({ detail }: { detail: MatchDetail }) {
           </div>
           {tab === "Overview" && (
             <div className="space-y-4">
-              <LiveTracker match={m} events={events} />
               {!!asMomentum(m.momentum).length && (
                 <section className="rounded-2xl border bg-card p-5">
                   <MomentumStrip match={m} onMinute={explore} />

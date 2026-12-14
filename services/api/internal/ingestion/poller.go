@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -53,7 +54,9 @@ type Poller struct {
 	upcomingEvery time.Duration
 	idleEvery     time.Duration
 
-	group singleflight.Group
+	group     singleflight.Group
+	catalog   catalog
+	refreshes refreshCache
 
 	prev                map[string]matchSnapshot
 	summarized          map[string]string
@@ -123,6 +126,7 @@ func newPoller(provider FootballDataProvider, store Store, bus Publisher, live, 
 		log = slog.Default()
 	}
 	return &Poller{
+		refreshes:           refreshCache{expires: make(map[string]time.Time), slots: make(chan struct{}, 4)},
 		provider:            provider,
 		store:               store,
 		bus:                 bus,
@@ -194,14 +198,25 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 		}
 	}
 
-	teams := make(map[string]TeamInfo)
+	leagues := slices.Clone(p.provider.Leagues())
+	configured := len(leagues)
+	extra := p.extraBoards(ctx, now)
+	for _, board := range extra {
+		leagues = append(leagues, board.League)
+	}
 	okCount, failCount := 0, 0
-	for _, league := range p.provider.Leagues() {
+	for i, league := range leagues {
 		if ctx.Err() != nil {
 			return false, false
 		}
 		pollStart := time.Now()
-		sb, err := p.fetchLeagueScoreboards(ctx, league, now, trackedByLeague[league.ID])
+		var sb Scoreboard
+		var err error
+		if i < configured {
+			sb, err = p.fetchLeagueScoreboards(ctx, league, now, trackedByLeague[league.ID])
+		} else {
+			sb = extra[i-configured]
+		}
 		if p.metrics != nil {
 			p.metrics.RecordPoll(league.ID, time.Since(pollStart), err == nil, now)
 		}
@@ -220,16 +235,17 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 		if sb.League.Name == "" {
 			sb.League.Name = league.Name
 		}
-		if err := p.store.UpsertLeague(ctx, matchesdb.UpsertLeagueParams{
-			ID:             sb.League.ID,
-			Name:           sb.League.Name,
-			Country:        sb.League.Country,
-			LogoUrl:        sb.League.LogoURL,
-			BroadcastLabel: sb.League.BroadcastLabel,
-		}); err != nil {
-			p.log.Warn("ingestion_upsert_league_failed", "league", league.ID, "err", err)
+		if i < configured {
+			if err := p.store.UpsertLeague(ctx, matchesdb.UpsertLeagueParams{
+				ID:             sb.League.ID,
+				Name:           sb.League.Name,
+				Country:        sb.League.Country,
+				LogoUrl:        sb.League.LogoURL,
+				BroadcastLabel: sb.League.BroadcastLabel,
+			}); err != nil {
+				p.log.Warn("ingestion_upsert_league_failed", "league", league.ID, "err", err)
+			}
 		}
-
 		for _, m := range sb.Matches {
 			// Stay on live cadence for ANY live fixture regardless of kickoff calendar day.
 			switch m.Status {
@@ -242,13 +258,17 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 				}
 			}
 
-			teams[m.HomeTeam.ID] = withLeague(m.HomeTeam, league.ID)
-			teams[m.AwayTeam.ID] = withLeague(m.AwayTeam, league.ID)
+			if i >= configured {
+				old, exists := p.prev[m.ID]
+				if exists && old.Status == m.Status && old.Minute == m.Minute && old.HomeScore == m.HomeScore && old.AwayScore == m.AwayScore && old.KickoffAt.Equal(m.KickoffAt) {
+					continue
+				}
+			}
 
 			// Fetch provider summary BEFORE opening a database transaction.
 			var details MatchDetails
 			summaryOK := false
-			if p.needsSummary(m) {
+			if i < configured && p.needsSummary(m) {
 				fetched, err := fetchWithGroup(&p.group, "summary:"+m.ID, func() (MatchDetails, error) {
 					return p.provider.FetchMatchSummary(ctx, league.ID, m.ID)
 				})
@@ -296,7 +316,12 @@ func (p *Poller) pollOnce(ctx context.Context) (live, upcoming bool) {
 
 	if okCount > 0 {
 		p.syncStandings(ctx)
-		p.syncRosters(ctx, teams, now)
+		if p.lastRoster.IsZero() || now.Sub(p.lastRoster) >= 12*time.Hour {
+			p.lastRoster = now
+			if db, ok := p.store.(*pgStore); ok {
+				go p.warmRosters(ctx, db)
+			}
+		}
 	}
 
 	p.prev = current
@@ -316,99 +341,81 @@ func (p *Poller) syncStandings(ctx context.Context) {
 		return
 	}
 	for _, league := range p.provider.Leagues() {
-		rows, err := fetchWithGroup(&p.group, "standings:"+league.ID, func() ([]StandingInfo, error) {
-			return p.provider.FetchStandings(ctx, league.ID, "")
-		})
-		if err != nil {
+		if err := p.syncLeague(ctx, league, now); err != nil {
 			p.log.Warn("ingestion_standings_failed", "league", league.ID, "err", err)
-			continue
-		}
-		history := p.leagueHistory(ctx, rows, now)
-		for _, row := range rows {
-			var progression []byte
-			if series := history[row.TeamID]; len(series) > 0 && completeHistory(series, row) {
-				progression, _ = json.Marshal(series)
-			}
-			shortName := row.TeamShortName
-			if shortName == "" {
-				shortName = row.TeamName
-			}
-			if row.TeamName != "" {
-				if err := p.store.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
-					ID:        row.TeamID,
-					LeagueID:  row.LeagueID,
-					Name:      row.TeamName,
-					ShortName: shortName,
-					LogoUrl:   row.TeamLogo,
-				}); err != nil {
-					p.log.Warn("ingestion_ensure_standing_team_failed", "team", row.TeamID, "err", err)
-				}
-			}
-			if err := p.store.UpsertStanding(ctx, matchesdb.UpsertStandingParams{
-				LeagueID:        row.LeagueID,
-				Season:          row.Season,
-				TeamID:          row.TeamID,
-				Rank:            int32(row.Rank),
-				Played:          int32(row.Played),
-				Won:             int32(row.Won),
-				Drawn:           int32(row.Drawn),
-				Lost:            int32(row.Lost),
-				Gf:              int32(row.GF),
-				Ga:              int32(row.GA),
-				Gd:              int32(row.GD),
-				Points:          int32(row.Points),
-				Form:            row.Form,
-				ProgressionJson: progression,
-			}); err != nil {
-				p.log.Warn("ingestion_upsert_standing_failed", "team", row.TeamID, "err", err)
-			}
 		}
 	}
 	p.lastStandings = now
 }
 
-func (p *Poller) syncRosters(ctx context.Context, teams map[string]TeamInfo, now time.Time) {
-	if !p.lastRoster.IsZero() && now.Sub(p.lastRoster) < 12*time.Hour {
-		return
+func (p *Poller) syncLeague(ctx context.Context, league LeagueInfo, now time.Time) error {
+	rows, err := p.provider.FetchStandings(ctx, league.ID, "")
+	if err != nil {
+		return err
 	}
-	for _, team := range teams {
-		if team.ID == "" || team.LeagueID == "" {
-			continue
+	history := p.leagueHistory(ctx, rows, now)
+	for _, row := range rows {
+		var progression []byte
+		if series := history[row.TeamID]; len(series) > 0 && completeHistory(series, row) {
+			progression, _ = json.Marshal(series)
 		}
-		players, err := fetchWithGroup(&p.group, "roster:"+team.ID, func() ([]PlayerInfo, error) {
-			return p.provider.FetchTeamRoster(ctx, team.LeagueID, team.ID)
-		})
-		if err != nil {
-			p.log.Warn("ingestion_roster_failed", "team", team.ID, "err", err)
-			continue
+		shortName := row.TeamShortName
+		if shortName == "" {
+			shortName = row.TeamName
 		}
-		for _, player := range players {
-			stats, err := json.Marshal(player.Stats)
-			if err != nil || len(stats) == 0 || string(stats) == "null" {
-				stats = []byte("{}")
-			}
-			if err := p.store.UpsertPlayer(ctx, matchesdb.UpsertPlayerParams{
-				ID:           player.ID,
-				TeamID:       team.ID,
-				Name:         player.Name,
-				Position:     player.Position,
-				JerseyNumber: int32(player.Jersey),
-				Goals:        int32(player.Goals),
-				Assists:      int32(player.Assists),
-				StatsJson:    stats,
+		if row.TeamName != "" {
+			if err := p.store.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
+				ID:        row.TeamID,
+				LeagueID:  row.LeagueID,
+				Name:      row.TeamName,
+				ShortName: shortName,
+				LogoUrl:   row.TeamLogo,
 			}); err != nil {
-				p.log.Warn("ingestion_upsert_player_failed", "player", player.ID, "err", err)
+				p.log.Warn("ingestion_ensure_standing_team_failed", "team", row.TeamID, "err", err)
 			}
 		}
+		if err := p.store.UpsertStanding(ctx, matchesdb.UpsertStandingParams{
+			LeagueID:        row.LeagueID,
+			Season:          row.Season,
+			TeamID:          row.TeamID,
+			Rank:            int32(row.Rank),
+			Played:          int32(row.Played),
+			Won:             int32(row.Won),
+			Drawn:           int32(row.Drawn),
+			Lost:            int32(row.Lost),
+			Gf:              int32(row.GF),
+			Ga:              int32(row.GA),
+			Gd:              int32(row.GD),
+			Points:          int32(row.Points),
+			Form:            row.Form,
+			ProgressionJson: progression,
+		}); err != nil {
+			p.log.Warn("ingestion_upsert_standing_failed", "team", row.TeamID, "err", err)
+		}
 	}
-	p.lastRoster = now
+	return nil
 }
 
-func withLeague(team TeamInfo, leagueID string) TeamInfo {
-	if team.LeagueID == "" {
-		team.LeagueID = leagueID
+func saveRoster(ctx context.Context, st Store, teamID string, players []PlayerInfo) error {
+	for _, player := range players {
+		stats, err := json.Marshal(player.Stats)
+		if err != nil || len(stats) == 0 || string(stats) == "null" {
+			stats = []byte("{}")
+		}
+		if err := st.UpsertPlayer(ctx, matchesdb.UpsertPlayerParams{
+			ID:           player.ID,
+			TeamID:       teamID,
+			Name:         player.Name,
+			Position:     player.Position,
+			JerseyNumber: int32(player.Jersey),
+			Goals:        int32(player.Goals),
+			Assists:      int32(player.Assists),
+			StatsJson:    stats,
+		}); err != nil {
+			return err
+		}
 	}
-	return team
+	return nil
 }
 
 func defaultJSON(raw json.RawMessage, fallback string) []byte {

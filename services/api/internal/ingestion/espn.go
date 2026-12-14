@@ -158,6 +158,15 @@ func (p *ESPNProvider) FetchMatchSummary(ctx context.Context, leagueID, matchID 
 		}
 		for _, entry := range roster.Roster {
 			a := entry.Athlete
+			if entry.Jersey != "" {
+				a.Jersey = entry.Jersey
+			}
+			if entry.Position.Abbreviation != "" {
+				a.Position = entry.Position
+			}
+			if entry.Starter != nil {
+				a.Starter = *entry.Starter
+			}
 			lineups[side] = append(lineups[side], map[string]any{
 				"id":       a.ID,
 				"name":     a.DisplayName,
@@ -210,9 +219,16 @@ func (p *ESPNProvider) FetchMatchSummary(ctx context.Context, leagueID, matchID 
 			Side:      side,
 			Detail:    ev.Text,
 		}
-		if len(ev.AthletesInvolved) > 0 {
+		if len(ev.Participants) > 0 && ev.Participants[0].Athlete.DisplayName != "" {
+			scorer := ev.Participants[0].Athlete
+			event.PlayerID = scorer.ID
+			event.PlayerName = scorer.DisplayName
+		} else if len(ev.AthletesInvolved) > 0 {
 			event.PlayerID = ev.AthletesInvolved[0].ID
 			event.PlayerName = ev.AthletesInvolved[0].DisplayName
+		}
+		if event.PlayerName == "" && ev.ShortText != "" && ev.Type.Text != "" && strings.HasSuffix(ev.ShortText, " "+ev.Type.Text) {
+			event.PlayerName = strings.TrimSpace(strings.TrimSuffix(ev.ShortText, ev.Type.Text))
 		}
 		if event.Minute == "" {
 			event.Minute = fmt.Sprintf("%d", idx)
@@ -286,9 +302,25 @@ func (p *ESPNProvider) FetchTeamRoster(ctx context.Context, leagueID, teamID str
 	if err := p.getJSON(ctx, url, &payload); err != nil {
 		return nil, err
 	}
+	if payload.Team.ID != "" && teamID != "" && payload.Team.ID != teamID {
+		return nil, fmt.Errorf("roster team mismatch for %s", teamID)
+	}
 	athletes := payload.Athletes
 	for _, group := range payload.Groups {
 		athletes = append(athletes, group.Items...)
+	}
+	// Some Indonesian clubs have a current continental roster but no
+	// domestic feed. Never copy continental stats into domestic leaders.
+	if len(athletes) == 0 && leagueID == "idn.1" && teamID != "" {
+		var alternate espnRosterResponse
+		endpoint := fmt.Sprintf("%s/apis/site/v2/sports/soccer/afc.cup/teams/%s/roster", p.BaseURL, teamID)
+		if err := p.getJSON(ctx, endpoint, &alternate); err == nil && alternate.Team.ID == teamID {
+			for _, player := range alternate.Athletes {
+				player.Stats = nil
+				player.Statistics.Splits.Categories = nil
+				athletes = append(athletes, player)
+			}
+		}
 	}
 	if payload.Team.ID != "" && teamID == "" {
 		teamID = payload.Team.ID
@@ -299,6 +331,15 @@ func (p *ESPNProvider) FetchTeamRoster(ctx context.Context, leagueID, teamID str
 		if a.ID == "" {
 			continue
 		}
+		if a.DisplayName == "" {
+			a.DisplayName = a.FullName
+		}
+		if a.DisplayName == "" {
+			continue
+		}
+		for _, category := range a.Statistics.Splits.Categories {
+			a.Stats = append(a.Stats, category.Stats...)
+		}
 		stats := make(map[string]float64, len(a.Stats))
 		for _, s := range a.Stats {
 			v := float64(s.Value)
@@ -308,6 +349,12 @@ func (p *ESPNProvider) FetchTeamRoster(ctx context.Context, leagueID, teamID str
 				}
 			}
 			stats[s.Name] = v
+			switch s.Name {
+			case "totalGoals":
+				stats["goals"] = v
+			case "goalAssists":
+				stats["assists"] = v
+			}
 		}
 		out = append(out, PlayerInfo{
 			ID:       a.ID,
@@ -582,6 +629,7 @@ type espnLogo struct {
 }
 
 type espnEvent struct {
+	UID          string            `json:"uid"`
 	ID           string            `json:"id"`
 	Date         string            `json:"date"`
 	Season       espnSeason        `json:"season"`
@@ -661,11 +709,15 @@ type espnBoxTeam struct {
 }
 
 type espnKeyEvent struct {
-	ID               string        `json:"id"`
-	Text             string        `json:"text"`
-	Type             espnEventType `json:"type"`
-	Clock            espnClock     `json:"clock"`
-	Team             espnTeam      `json:"team"`
+	ShortText    string        `json:"shortText"`
+	ID           string        `json:"id"`
+	Text         string        `json:"text"`
+	Type         espnEventType `json:"type"`
+	Clock        espnClock     `json:"clock"`
+	Team         espnTeam      `json:"team"`
+	Participants []struct {
+		Athlete espnAthlete `json:"athlete"`
+	} `json:"participants"`
 	AthletesInvolved []espnAthlete `json:"athletesInvolved"`
 	ScoringPlay      bool          `json:"scoringPlay"`
 }
@@ -686,10 +738,20 @@ type espnRoster struct {
 }
 
 type espnRosterEntry struct {
-	Athlete espnAthlete `json:"athlete"`
+	Starter  *bool        `json:"starter"`
+	Jersey   flexString   `json:"jersey"`
+	Position espnPosition `json:"position"`
+	Athlete  espnAthlete  `json:"athlete"`
 }
 
 type espnAthlete struct {
+	Statistics struct {
+		Splits struct {
+			Categories []struct {
+				Stats []espnStat `json:"stats"`
+			} `json:"categories"`
+		} `json:"splits"`
+	} `json:"statistics"`
 	ID          string       `json:"id"`
 	DisplayName string       `json:"displayName"`
 	FullName    string       `json:"fullName"`

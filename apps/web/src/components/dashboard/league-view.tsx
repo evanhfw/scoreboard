@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
 import { Check, Plus, Trophy } from "lucide-react";
@@ -8,12 +9,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyBox, QueryError, TeamLogo } from "./bits";
 import { LeadersChart } from "./charts";
-import { useLeaders, useStandings, useToggleLeague } from "./queries";
+import { useLeagueCatalog, useLeaders, useStandings, useToggleLeague } from "./queries";
 import type { PlayerStat } from "@/lib/types";
 
 import { competitions as LEAGUES, usePreferences } from "./preferences";
 
 export function LeagueView({ id }: { id: string }) {
+  const router = useRouter();
+  const catalog = useLeagueCatalog();
   const standings = useStandings(id);
   const leaders = useLeaders(id);
   const [tab, setTab] = useState<"standings" | "scorers" | "assists">("standings");
@@ -51,6 +54,18 @@ export function LeagueView({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex max-w-full flex-wrap gap-1.5">
+          {catalog.data?.length ? (
+            <select
+              aria-label="All competitions"
+              className="w-full max-w-64 rounded-xl border bg-card px-3 py-1.5 text-xs text-foreground"
+              value={id}
+              onChange={(event) => router.push("/leagues/" + encodeURIComponent(event.target.value))}
+            >
+              {catalog.data.map((league) => (
+                <option key={league.id} value={league.id}>{league.name}</option>
+              ))}
+            </select>
+          ) : null}
           {LEAGUES.map((l) => (
             <Link
               key={l.id}
@@ -95,6 +110,10 @@ export function LeagueView({ id }: { id: string }) {
             label="Standings unavailable"
             onRetry={() => void standings.refetch()}
           />
+        ) : !standings.data?.rows.length ? (
+          <p className="rounded-xl border p-5 text-sm text-muted-foreground">
+            ESPN has no standings for this competition.
+          </p>
         ) : (
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
             <div className="overflow-x-auto">

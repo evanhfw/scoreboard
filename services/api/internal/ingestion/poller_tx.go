@@ -183,27 +183,8 @@ func (p *Poller) commitMatch(
 			return err
 		}
 		if summaryOK {
-			if err := st.UpdateMatchDetails(ctx, matchesdb.UpdateMatchDetailsParams{
-				ID:           m.ID,
-				StatsJson:    defaultJSON(details.Stats, "[]"),
-				LineupsJson:  defaultJSON(details.Lineups, "{}"),
-				MomentumJson: defaultJSON(details.Momentum, "[]"),
-			}); err != nil {
+			if err := saveDetails(ctx, st, tx, m.ID, details); err != nil {
 				return err
-			}
-			for _, ev := range details.Events {
-				if err := st.UpsertMatchEvent(ctx, matchesdb.UpsertMatchEventParams{
-					ID:         ev.ID,
-					MatchID:    m.ID,
-					Minute:     ev.Minute,
-					EventType:  ev.EventType,
-					Side:       ev.Side,
-					PlayerID:   ev.PlayerID,
-					PlayerName: ev.PlayerName,
-					Detail:     ev.Detail,
-				}); err != nil {
-					return err
-				}
 			}
 			if hadBefore && len(snap.Events) > len(before.Events) && rev == before.Revision {
 				bumped, err := st.BumpMatchRevision(ctx, m.ID)
@@ -252,6 +233,17 @@ func (p *Poller) upsertTeamsWithStore(ctx context.Context, st Store, m MatchInfo
 		if team.ID == "" {
 			continue
 		}
+		// Cup opponents can already have a domestic league and team profile.
+		if espn, ok := p.provider.(*ESPNProvider); ok {
+			if _, configured := espn.broadcasts[m.LeagueID]; !configured {
+				if err := st.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
+					ID: team.ID, LeagueID: m.LeagueID, Name: team.Name, ShortName: team.ShortName, LogoUrl: team.LogoURL,
+				}); err != nil {
+					return err
+				}
+				continue
+			}
+		}
 		if err := st.UpsertTeam(ctx, matchesdb.UpsertTeamParams{
 			ID:        team.ID,
 			LeagueID:  m.LeagueID,
@@ -264,5 +256,48 @@ func (p *Poller) upsertTeamsWithStore(ctx context.Context, st Store, m MatchInfo
 			return err
 		}
 	}
+	return nil
+}
+
+func saveDetails(ctx context.Context, st Store, tx pgx.Tx, matchID string, details MatchDetails) error {
+	if err := st.UpdateMatchDetails(ctx, matchesdb.UpdateMatchDetailsParams{
+		ID:           matchID,
+		StatsJson:    defaultJSON(details.Stats, "[]"),
+		LineupsJson:  defaultJSON(details.Lineups, "{}"),
+		MomentumJson: defaultJSON(details.Momentum, "[]"),
+	}); err != nil {
+		return err
+	}
+	// Keep lineup links usable before the full squad sync. Never replace a
+	// player's season totals or current club with historical lineup data.
+	if tx != nil && len(details.Lineups) > 0 {
+		_, err := tx.Exec(ctx, `
+            INSERT INTO players(id,team_id,name,position,jersey_number)
+            SELECT entry.id, CASE side WHEN 'home' THEN m.home_team_id ELSE m.away_team_id END,
+                   entry.name, COALESCE(entry.position,''), COALESCE(entry.jersey,0)
+            FROM matches m CROSS JOIN (VALUES ('home'),('away')) AS sides(side)
+            CROSS JOIN LATERAL jsonb_to_recordset(m.lineups_json->side)
+                AS entry(id text,name text,position text,jersey int)
+            WHERE m.id=$1 AND entry.id<>'' AND entry.name<>''
+            ON CONFLICT(id) DO NOTHING`, matchID)
+		if err != nil {
+			return err
+		}
+	}
+	for _, ev := range details.Events {
+		if err := st.UpsertMatchEvent(ctx, matchesdb.UpsertMatchEventParams{
+			ID:         ev.ID,
+			MatchID:    matchID,
+			Minute:     ev.Minute,
+			EventType:  ev.EventType,
+			Side:       ev.Side,
+			PlayerID:   ev.PlayerID,
+			PlayerName: ev.PlayerName,
+			Detail:     ev.Detail,
+		}); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }

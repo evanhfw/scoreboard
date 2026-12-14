@@ -7,10 +7,11 @@ import type { TeamDetail } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyBox, FormBadges, QueryError, TeamLogo } from "./bits";
 import { FDRChart, ProgressionChart } from "./charts";
-import { useTeam } from "./queries";
+import { useSquad, useTeam } from "./queries";
 import { fdrClass, formatDateShort } from "./format";
 
 export function TeamView({ id }: { id: string }) {
+  const squad = useSquad(id);
   const { data, isPending, isError, error, refetch } = useTeam(id);
 
   if (isPending) {
@@ -153,11 +154,33 @@ export function TeamView({ id }: { id: string }) {
         )}
       </section>
 
+      <section className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Squad {squad.data?.length ? `(${squad.data.length})` : ""}
+        </h2>
+        {squad.isPending ? (
+          <Skeleton className="h-24" />
+        ) : squad.data?.length ? (
+          <div className="grid gap-x-6 sm:grid-cols-2">
+            {squad.data.map((player) => (
+              <Link key={player.id} href={"/players/" + encodeURIComponent(player.id)}
+                className="flex items-center gap-3 border-t py-2 text-sm hover:text-live">
+                <span className="w-6 text-right tabular-nums text-muted-foreground">{player.jersey_number || "–"}</span>
+                <span className="min-w-0 flex-1 truncate">{player.name}</span>
+                <span className="text-xs text-muted-foreground">{player.position}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Squad data is unavailable for this team.</p>
+        )}
+      </section>
+
       <div className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
         Team data updates automatically.{" "}
         <button
           type="button"
-          onClick={() => void refetch()}
+          onClick={() => { void refetch(); void squad.refetch(); }}
           className="font-semibold text-live hover:underline"
         >
           Refresh

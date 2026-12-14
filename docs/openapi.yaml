@@ -65,50 +65,38 @@ paths:
             text/plain:
               schema: { type: string }
 
-  /api/v1/auth/signup:
+  /api/v1/auth/otp/request:
     post:
       tags: [auth]
-      summary: Daftar dengan email/password
+      summary: Kirim kode sekali pakai melalui email
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [email, password, name]
+              required: [email]
               properties:
                 email: { type: string, format: email }
-                password: { type: string, minLength: 8 }
-                name: { type: string, minLength: 1 }
-                favorite_team_ids:
-                  type: array
-                  items: { type: string }
       responses:
-        "201":
-          description: User dibuat dan cookie sesi diset
-          headers:
-            Set-Cookie:
-              schema: { type: string, example: "pp_session=...; HttpOnly; SameSite=Lax" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AuthResponse" }
-        "409": { $ref: "#/components/responses/Error" }
-        "422": { $ref: "#/components/responses/Error" }
+        "204": { description: Permintaan diterima }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
 
-  /api/v1/auth/signin:
+  /api/v1/auth/otp/verify:
     post:
       tags: [auth]
-      summary: Masuk dengan email/password
+      summary: Verifikasi OTP dan masuk atau buat akun
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [email, password]
+              required: [email, code]
               properties:
                 email: { type: string, format: email }
-                password: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
       responses:
         "200":
           description: Cookie sesi diset
@@ -128,7 +116,7 @@ paths:
   /api/v1/auth/oauth/{provider}:
     get:
       tags: [auth]
-      summary: Mulai OAuth (google|github)
+      summary: Mulai OAuth (google)
       parameters:
         - $ref: "#/components/parameters/Provider"
       responses:
@@ -587,7 +575,7 @@ components:
       name: provider
       in: path
       required: true
-      schema: { type: string, enum: [google, github] }
+      schema: { type: string, enum: [google] }
   responses:
     Error:
       description: Error

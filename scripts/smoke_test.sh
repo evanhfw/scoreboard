@@ -28,12 +28,14 @@ done
 [ -s "$TMP/health.json" ] || fail "healthz never became healthy"
 jq -e '.status == "ok" and .postgres == "ok" and .redis == "ok"' "$TMP/health.json" >/dev/null || fail "healthz dependencies not ok"
 
-say "signup (cookie pp_session)"
-EMAIL="smoke+$(date +%s)@pitchpulse.test"
-curl_ -c "$JAR" -o "$TMP/signup.json" -w '%{http_code}' -X POST "$BASE_URL/api/v1/auth/signup" \
-  -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$EMAIL\",\"password\":\"SmokeTest123!\",\"name\":\"Smoke Test\"}" > "$TMP/status"
-[ "$(cat "$TMP/status")" = "201" ] || fail "signup status $(cat "$TMP/status")"
+EMAIL="${SMOKE_EMAIL:?Set SMOKE_EMAIL to a test inbox with PUBLIC role}"
+say "request email code"
+jq -n --arg email "$EMAIL" '{email:$email}' | curl_ -f -X POST "$BASE_URL/api/v1/auth/otp/request" -H 'Content-Type: application/json' --data-binary @- || fail "OTP request failed"
+read -rs -p "Enter six-digit code from test inbox " OTP
+printf '\n'
+[[ "$OTP" =~ ^[0-9]{6}$ ]] || fail "expected six digits"
+printf '%s' "$OTP" | jq -Rs --arg email "$EMAIL" '{email:$email,code:.}' | curl_ -f -c "$JAR" -o "$TMP/login.json" -X POST "$BASE_URL/api/v1/auth/otp/verify" -H 'Content-Type: application/json' --data-binary @- || fail "OTP verification failed"
+unset OTP
 grep -qi 'pp_session' "$JAR" || fail "session cookie not set"
 
 say "GET /api/v1/auth/me"

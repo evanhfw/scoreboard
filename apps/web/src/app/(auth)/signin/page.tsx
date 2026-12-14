@@ -6,6 +6,21 @@ export const metadata: Metadata = {
   description: "Sign in to sync your matches and favourite teams.",
 };
 
-export default function SignInPage() {
-  return <SignInForm />;
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  return (
+    <SignInForm
+      notice={
+        params.useEmail
+          ? "Please verify your email with a code."
+          : params.oauthError
+            ? "Google sign-in is unavailable. Try email instead."
+            : ""
+      }
+    />
+  );
 }

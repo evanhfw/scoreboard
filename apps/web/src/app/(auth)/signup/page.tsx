@@ -1,11 +1,5 @@
-import type { Metadata } from "next";
-import { SignUpForm } from "../_components/sign-up-form";
-
-export const metadata: Metadata = {
-  title: "Sign Up",
-  description: "Create your free account and choose your favourite teams.",
-};
+import { redirect } from "next/navigation";
 
 export default function SignUpPage() {
-  return <SignUpForm />;
+  redirect("/signin");
 }

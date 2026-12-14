@@ -8,6 +8,7 @@ import (
 
 // Config holds runtime configuration loaded from environment variables.
 type Config struct {
+	TrustProxy      bool
 	Port            string
 	AppURL          string
 	DatabaseURL     string
@@ -16,8 +17,8 @@ type Config struct {
 	CookieSecure    bool
 	GoogleClientID  string
 	GoogleSecret    string
-	GitHubClientID  string
-	GitHubSecret    string
+	BrevoAPIKey     string
+	EmailFrom       string
 	LLMBaseURL      string
 	LLMAPIKey       string
 	LLMModel        string
@@ -37,6 +38,7 @@ type Config struct {
 // Load reads environment variables with safe defaults for local development.
 func Load() Config {
 	return Config{
+		TrustProxy:      getEnvBool("TRUST_PROXY", false),
 		Port:            getEnv("PORT", "8080"),
 		AppURL:          getEnv("APP_URL", "http://localhost"),
 		DatabaseURL:     getEnv("DATABASE_URL", "postgres://pitchpulse:changeme_strong_pw@localhost:5432/pitchpulse?sslmode=disable"),
@@ -45,8 +47,8 @@ func Load() Config {
 		CookieSecure:    getEnvBool("COOKIE_SECURE", false),
 		GoogleClientID:  getEnv("GOOGLE_CLIENT_ID", ""),
 		GoogleSecret:    getEnv("GOOGLE_CLIENT_SECRET", ""),
-		GitHubClientID:  getEnv("GITHUB_CLIENT_ID", ""),
-		GitHubSecret:    getEnv("GITHUB_CLIENT_SECRET", ""),
+		BrevoAPIKey:     getEnv("BREVO_API_KEY", ""),
+		EmailFrom:       getEnv("EMAIL_FROM", "no-reply@scoreboard.evanhfw.my.id"),
 		LLMBaseURL:      getEnv("LLM_BASE_URL", ""),
 		LLMAPIKey:       getEnv("LLM_API_KEY", ""),
 		LLMModel:        getEnv("LLM_MODEL", "gpt-4o-mini"),

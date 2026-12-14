@@ -1,28 +1,20 @@
-# PitchPulse — tailnet deploy
+# PitchPulse production deployment
 
-Runs the stock images already built on this host; TLS and tailnet-only access
-come from `tailscale serve`, so no host ports 80/443 and no DNS change.
+The [release workflow](../.github/workflows/release.yml) publishes API and web
+images to GHCR. After both images publish for a commit on `main`, the dedicated
+`pitchpulse-sumo-jkt` runner pulls the matching full-SHA tags and restarts the
+production stack. Postgres and Redis use the `pitchpulse-prod_*` named volumes.
 
-```sh
-cd deploy
-cp .env.example .env   # fill POSTGRES_PASSWORD + SESSION_SECRET
-docker compose up -d
-tailscale serve --bg --https=8453 http://127.0.0.1:8453
-```
+The runner invokes `/usr/local/sbin/pitchpulse-deploy` using sudo. The script
+uses the job token for GHCR and keeps its Docker credentials in a temporary
+directory. Install the helper and the Compose, schema, and broadcasts files in
+`/opt/pitchpulse` as root when their contents change. Host secrets live in
+`/opt/pitchpulse/deploy/.env`.
 
-Open `https://<host>.<tailnet>.ts.net:8453` (your tailnet name). Only tailnet
-clients can connect.
-
-Update after rebuilding images:
-
-```sh
-docker compose up -d --force-recreate api web
-```
-
-Notes:
-- Images are local (`football-superapps-api/web:latest`), built from the repo root.
-- LLM/OAuth/WAHA stay disabled until their env vars are set; AI endpoints answer 503.
-- Data lives in the `pitchpulse-prod_*` named volumes.
+Tailscale Serve forwards HTTPS port 8453 to the web container's loopback port.
+The web server also forwards API and health requests. The ESPN proxy runs as
+`rondo-espn.service` on Armbian with Tinyproxy bound to its tailnet IP and an
+allowlist for sumo-jkt. The API uses it through `ESPN_PROXY_URL`.
 
 ## Upgrade an existing PostgreSQL volume
 

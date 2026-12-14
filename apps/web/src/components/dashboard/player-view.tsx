@@ -1,4 +1,5 @@
 "use client";
+import { PlayerPhoto } from "./player-photo";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -55,11 +56,9 @@ export function PlayerView({ id }: { id: string }) {
 
       <section className="rounded-2xl border border-border bg-card p-5">
         <div className="flex items-center gap-4">
-          <div className="flex size-16 items-center justify-center rounded-2xl border border-border bg-elevated text-xl font-extrabold tabular-nums text-live">
-            #{p.jersey_number}
-          </div>
+          <PlayerPhoto id={p.id} name={p.name} size={64} />
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold tracking-tight">{p.name}</h1>
+            <h1 className="truncate text-lg font-bold tracking-tight">{p.name} {p.jersey_number > 0 && <span className="text-sm text-live">#{p.jersey_number}</span>}</h1>
             {team && (
               <Link
                 href={`/teams/${encodeURIComponent(team.id)}`}

@@ -1,4 +1,5 @@
 "use client";
+import { PlayerPhoto } from "./player-photo";
 
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, MapPin, Trophy } from "lucide-react";
@@ -166,6 +167,7 @@ export function TeamView({ id }: { id: string }) {
               <Link key={player.id} href={"/players/" + encodeURIComponent(player.id)}
                 className="flex items-center gap-3 border-t py-2 text-sm hover:text-live">
                 <span className="w-6 text-right tabular-nums text-muted-foreground">{player.jersey_number || "–"}</span>
+                <PlayerPhoto id={player.id} name={player.name} />
                 <span className="min-w-0 flex-1 truncate">{player.name}</span>
                 <span className="text-xs text-muted-foreground">{player.position}</span>
               </Link>

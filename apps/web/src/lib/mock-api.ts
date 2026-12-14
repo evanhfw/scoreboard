@@ -648,6 +648,22 @@ const PLAYERS: Record<string, PlayerDetail> = {
   },
 };
 
+// Distribute demo results deterministically while respecting each team's table record.
+function demoProgression(row: StandingRow) {
+  const results = [
+    ...Array<number>(row.won).fill(3),
+    ...Array<number>(row.drawn).fill(1),
+    ...Array<number>(row.lost).fill(0),
+  ];
+  let seed = row.rank;
+  let points = 0;
+  return Array.from({ length: row.played }, (_, i) => {
+    seed = (seed * 16807) % 2147483647;
+    points += results.splice(seed % results.length, 1)[0];
+    return { matchday: i + 1, points };
+  });
+}
+
 function buildStandings(leagueId: string): StandingRow[] {
   const byLeague: Record<string, { team_id: string; p: number; w: number; d: number; l: number; gf: number; ga: number }[]> = {
     "eng.1": [
@@ -938,6 +954,7 @@ export async function mockApi<T = unknown>(
     const opponents = Object.values(TEAMS)
       .filter((t) => t.id !== team.id)
       .slice(0, 5);
+    const row = buildStandings(team.league_id).find((entry) => entry.team_id === team.id);
     const detail: TeamDetail = {
       team,
       league: LEAGUES[team.league_id],
@@ -947,15 +964,8 @@ export async function mockApi<T = unknown>(
         opponent: teamRef(opp.id),
         difficulty: ((idx * 2 + 1) % 5) + 1,
       })),
-      progression: [
-        { matchday: 1, points: 3 },
-        { matchday: 4, points: 10 },
-        { matchday: 8, points: 19 },
-        { matchday: 12, points: 28 },
-        { matchday: 16, points: 37 },
-        { matchday: 20, points: 46 },
-        { matchday: 24, points: 56 },
-      ],
+      season_points: row?.points,
+      progression: row ? demoProgression(row) : [],
     };
     return detail as T;
   }

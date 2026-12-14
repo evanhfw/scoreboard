@@ -27,6 +27,7 @@ export function TeamView({ id }: { id: string }) {
   }
 
   const { team, league, fdr, progression } = data;
+  const points = data.season_points ?? progression.at(-1)?.points;
   const leagueId = team.league_id ?? league?.id;
 
   return (
@@ -78,15 +79,17 @@ export function TeamView({ id }: { id: string }) {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Season Points Progression
           </h2>
-          <span className="flex items-center gap-1 text-[11px] font-semibold tabular-nums text-live">
-            <Trophy className="size-3.5" /> {progression.at(-1)?.points ?? 0} pts
-          </span>
+          {points != null && (
+            <span className="flex items-center gap-1 text-[11px] font-semibold tabular-nums text-live">
+              <Trophy className="size-3.5" /> {points} pts
+            </span>
+          )}
         </div>
         {progression.length ? (
           <ProgressionChart data={progression} />
         ) : (
           <div className="py-8 text-center text-xs text-muted-foreground">
-            No points history for this season yet.
+            Full match history is unavailable for this season.
           </div>
         )}
       </section>

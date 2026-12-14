@@ -1,65 +1,52 @@
-# PitchPulse
+# Football Live Scores and Match Briefings
 
-Football superapp: live scores, standings, analytics, and AI match briefings in one screen. Built for Indonesian fans (WIB), with spoiler-free mode and a unified command bar.
+Follow live football scores, league standings, and match analytics in one dashboard. Kickoff times use Western Indonesian Time (WIB), and spoiler-free mode lets you reveal results when you're ready.
 
-## Stack
+- Follow live matches and get score updates through server-sent events.
+- See broadcast information for supported leagues.
+- Enable AI match briefings with an OpenAI-compatible endpoint or VIP WhatsApp alerts with WAHA.
 
-- **API** — Go 1.27 modular monolith (`services/api`): chi, pgx, sqlc, Redis, openai-go v3. Modules: auth, users, ingestion, matches, analytics, realtime (SSE), alerts (WAHA), AI.
-- **Web** — Next.js 16 App Router, React 19, Tailwind v4, shadcn/ui, TanStack Query, Recharts, Three.js + GSAP on the landing page (`apps/web`).
-- **Data** — Postgres 16 (schema in `db/`), Redis 7.
-- **Ingress** — one reverse proxy. Locally/dev the Next server rewrites `/api/*`; on a VPS a single host Caddy routes to the API and web containers.
+## Run locally
 
-## Quickstart
+You'll need Docker with Compose. Copy the example environment file and set `SESSION_SECRET` and `POSTGRES_PASSWORD` before starting:
 
 ```sh
-cp .env.example .env          # set SESSION_SECRET / POSTGRES_PASSWORD
+cp .env.example .env
 docker compose up -d --build
-open http://localhost:13000
+curl -fsS http://localhost:13000/healthz
 ```
 
-`docker compose` starts Postgres, Redis, API, and web. The API applies the schema only on a fresh Postgres volume. Health: `curl localhost:13000/healthz`.
+Open [the local dashboard](http://localhost:13000). Compose starts the web app, API, Postgres, and Redis. Postgres loads the schema when it initializes a fresh data volume. Keep both the local `.env` and production `deploy/.env` out of Git.
 
-Environment variables live in `.env` (root, dev) and `deploy/.env` (production). Never commit either file.
+## Repository layout
 
-## Tests
+| Path | Contents |
+| --- | --- |
+| [apps/web](apps/web) | Next.js dashboard, landing page, and sign-in flows |
+| [services/api](services/api) | Go API, ESPN ingestion, analytics, live updates, alerts, and AI |
+| [db/schema.sql](db/schema.sql) | Postgres schema used by the app and sqlc |
+| [config/broadcasts.json](config/broadcasts.json) | League and broadcaster mappings |
+| [docs/openapi.yaml](docs/openapi.yaml) | OpenAPI specification |
+| [deploy](deploy) | Production Compose files and deployment instructions |
+
+## Run checks
+
+From the repository root:
 
 ```sh
-# Go: 58 unit tests
-cd services/api && go vet ./... && go test -race ./...
-
-# Web: types + production build
-cd apps/web && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
-
-# End-to-end smoke against a running stack
-./scripts/smoke_test.sh            # BASE_URL defaults to http://localhost:13000
+(cd services/api && go vet ./... && go test -race ./...)
+(cd apps/web && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build)
+./scripts/smoke_test.sh
 ```
 
-Integration tests use `TEST_DATABASE_URL` and a preloaded schema:
+The smoke script uses the running local stack by default. The [CI workflow](.github/workflows/ci.yml) also checks Compose, runs the Postgres integration suite, and runs Playwright smoke tests.
 
-```sh
-cd services/api && TEST_DATABASE_URL=postgres://user:pass@localhost:5432/pitchpulse_test?sslmode=disable go test -tags=integration ./...
-```
+## Deployment
 
-CI (`.github/workflows/ci.yml`) runs vet/tests/build, web typecheck/build, compose validation, integration tests, and the Playwright spec.
+On pushes to `main`, the [release workflow](.github/workflows/release.yml) builds and publishes the web and API images to GitHub Container Registry. The production runner on `sumo-jkt` pulls the matching images. Tailscale Serve provides HTTPS to tailnet clients, and the API uses the ESPN proxy on Armbian.
 
-## Deploy
-
-- **Tailnet / home server** — `deploy/README.md`: prebuilt images, loopback port, TLS and tailnet-only access from `tailscale serve`.
-- **VPS with an existing Caddy** — `deploy/vps/README.md`: publish API/web on loopback and let the host Caddy do path routing. One edge proxy only.
-
-## Layout
-
-```
-apps/web            Next.js app (marketing, auth, dashboard)
-services/api        Go API (cmd/api + internal modules)
-db/schema.sql       Postgres schema (source of truth for sqlc)
-config/broadcasts.json  League + broadcaster mapping for ingestion
-deploy/             production compose for tailnet and VPS
-scripts/            smoke test
-```
-
-Data providers: ESPN public scoreboard/summary APIs. Optional WAHA for VIP WhatsApp alerts and an OpenAI-compatible endpoint for AI summaries; both stay disabled until configured.
+See the [production runbook](deploy/README.md) for host configuration and database upgrades, or the [Caddy guide](deploy/vps/README.md) for a VPS with an existing reverse proxy.
 
 ## License
 
-MIT — see `LICENSE`.
+[MIT](LICENSE)

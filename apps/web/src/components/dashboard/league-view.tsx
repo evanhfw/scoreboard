@@ -2,10 +2,11 @@
 import { PlayerPhoto } from "./player-photo";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, Trophy } from "lucide-react";
+import { Check, ChevronDown, Plus, Search, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyBox, QueryError, TeamLogo } from "./bits";
@@ -13,7 +14,13 @@ import { LeadersChart } from "./charts";
 import { useLeagueCatalog, useLeaders, useStandings, useToggleLeague } from "./queries";
 import type { PlayerStat } from "@/lib/types";
 
-import { competitions as LEAGUES, usePreferences } from "./preferences";
+import {
+  competitions as LEAGUES,
+  resolveLeagueFlag,
+  resolveLeagueName,
+  TOP_12_LEAGUES,
+  usePreferences,
+} from "./preferences";
 
 export function LeagueView({ id }: { id: string }) {
   const router = useRouter();
@@ -21,11 +28,78 @@ export function LeagueView({ id }: { id: string }) {
   const standings = useStandings(id);
   const leaders = useLeaders(id);
   const [tab, setTab] = useState<"standings" | "scorers" | "assists">("standings");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState("");
   const { leagues } = usePreferences();
   const toggleLeague = useToggleLeague();
 
-  const leagueName = standings.data?.league?.name ?? LEAGUES.find((l) => l.id === id)?.label ?? id;
+  const leagueName = resolveLeagueName(id, catalog.data, standings.data?.league?.name);
+  const leagueFlag = resolveLeagueFlag(id, catalog.data);
   const isFollowing = leagues.includes(id);
+
+  const quickPills = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { id: string; label: string; flag: string }[] = [];
+    for (const lid of leagues) {
+      if (seen.has(lid)) continue;
+      seen.add(lid);
+      out.push({
+        id: lid,
+        label: resolveLeagueName(lid, catalog.data),
+        flag: resolveLeagueFlag(lid, catalog.data),
+      });
+    }
+    for (const c of TOP_12_LEAGUES) {
+      if (out.length >= 6) break;
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.push({ id: c.id, label: c.label, flag: c.flag });
+    }
+    return out;
+  }, [leagues, catalog.data]);
+
+  const pickerGroups = useMemo(() => {
+    const merged = new Map<string, { id: string; label: string; flag: string }>();
+    for (const c of LEAGUES) {
+      merged.set(c.id, { id: c.id, label: c.label, flag: c.flag });
+    }
+    for (const item of catalog.data ?? []) {
+      if (!merged.has(item.id)) {
+        merged.set(item.id, {
+          id: item.id,
+          label: resolveLeagueName(item.id, catalog.data, item.name),
+          flag: resolveLeagueFlag(item.id, catalog.data, item.flag),
+        });
+      }
+    }
+    const q = pickerQuery.trim().toLowerCase();
+    if (q) {
+      return {
+        searching: true,
+        results: Array.from(merged.values()).filter((l) => l.label.toLowerCase().includes(q)),
+        following: [] as { id: string; label: string; flag: string }[],
+        popular: [] as { id: string; label: string; flag: string }[],
+      };
+    }
+    const following = leagues.map((lid) => ({
+      id: lid,
+      label: resolveLeagueName(lid, catalog.data),
+      flag: resolveLeagueFlag(lid, catalog.data),
+    }));
+    const followedSet = new Set(leagues);
+    const popular = LEAGUES.filter((c) => !followedSet.has(c.id)).map((c) => ({
+      id: c.id,
+      label: c.label,
+      flag: c.flag,
+    }));
+    return { searching: false, results: [], following, popular };
+  }, [pickerQuery, catalog.data, leagues]);
+
+  const selectLeague = (targetId: string) => {
+    setPickerOpen(false);
+    setPickerQuery("");
+    router.push("/leagues/" + encodeURIComponent(targetId));
+  };
 
   return (
     <div className="space-y-4">
@@ -54,20 +128,119 @@ export function LeagueView({ id }: { id: string }) {
             {leagueName} {standings.data?.season && " · " + standings.data.season}
           </p>
         </div>
-        <div className="flex max-w-full flex-wrap gap-1.5">
-          {catalog.data?.length ? (
-            <select
-              aria-label="All competitions"
-              className="w-full max-w-64 rounded-xl border bg-card px-3 py-1.5 text-xs text-foreground"
-              value={id}
-              onChange={(event) => router.push("/leagues/" + encodeURIComponent(event.target.value))}
-            >
-              {catalog.data.map((league) => (
-                <option key={league.id} value={league.id}>{league.name}</option>
-              ))}
-            </select>
-          ) : null}
-          {LEAGUES.map((l) => (
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
+          <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="All competitions"
+                aria-expanded={pickerOpen}
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-elevated"
+              >
+                <span>{leagueFlag}</span>
+                <span className="max-w-44 truncate">{leagueName}</span>
+                <ChevronDown size={14} className="text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 p-2">
+              <div className="relative mb-2">
+                <Search
+                  size={13}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  aria-label="Search competitions"
+                  value={pickerQuery}
+                  onChange={(e) => setPickerQuery(e.target.value)}
+                  placeholder="Search competitions…"
+                  className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2.5 text-xs outline-none focus:border-live"
+                />
+              </div>
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
+                {pickerGroups.searching ? (
+                  pickerGroups.results.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-muted-foreground">
+                      No competitions found.
+                    </p>
+                  ) : (
+                    <div className="space-y-0.5">
+                      {pickerGroups.results.map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => selectLeague(l.id)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-elevated",
+                            l.id === id && "bg-live/12 font-semibold text-live",
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span>{l.flag}</span>
+                            <span className="truncate">{l.label}</span>
+                          </span>
+                          {l.id === id && <Check size={13} className="shrink-0 text-live" />}
+                        </button>
+                      ))}
+                    </div>
+                  )
+                ) : (
+                  <>
+                    {pickerGroups.following.length > 0 && (
+                      <div>
+                        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Following
+                        </p>
+                        <div className="space-y-0.5">
+                          {pickerGroups.following.map((l) => (
+                            <button
+                              key={l.id}
+                              type="button"
+                              onClick={() => selectLeague(l.id)}
+                              className={cn(
+                                "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-elevated",
+                                l.id === id && "bg-live/12 font-semibold text-live",
+                              )}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span>{l.flag}</span>
+                                <span className="truncate">{l.label}</span>
+                              </span>
+                              {l.id === id && <Check size={13} className="shrink-0 text-live" />}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div>
+                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Popular
+                      </p>
+                      <div className="space-y-0.5">
+                        {pickerGroups.popular.map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            onClick={() => selectLeague(l.id)}
+                            className={cn(
+                              "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-elevated",
+                              l.id === id && "bg-live/12 font-semibold text-live",
+                            )}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span>{l.flag}</span>
+                              <span className="truncate">{l.label}</span>
+                            </span>
+                            {l.id === id && <Check size={13} className="shrink-0 text-live" />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
+          {quickPills.map((l) => (
             <Link
               key={l.id}
               href={`/leagues/${l.id}`}

@@ -20,7 +20,7 @@ import { FollowTeams } from "./personal";
 import { DatePickerPopover } from "./date-picker";
 import { dateStrip, localDateKey, teamShort } from "./format";
 import { QueryError, EmptyBox } from "./bits";
-import { competitions, toggleItem, usePreferences } from "./preferences";
+import { resolveLeagueFlag, resolveLeagueName, toggleItem, usePreferences } from "./preferences";
 import { LastUpdate, useSnapshot } from "./match-stream";
 import { Spotlight } from "./spotlight";
 
@@ -36,7 +36,9 @@ function groupFixtures(rows: Match[], preferred: string[]) {
   return [...groups].sort(
     ([a, x], [b, y]) =>
       Number(preferred.includes(b)) - Number(preferred.includes(a)) ||
-      (x[0].league?.name || a).localeCompare(y[0].league?.name || b),
+      resolveLeagueName(a, undefined, x[0].league?.name).localeCompare(
+        resolveLeagueName(b, undefined, y[0].league?.name),
+      ),
   );
 }
 
@@ -286,7 +288,7 @@ export function MatchesFeed() {
       ) : (
         groupFixtures(rows, settings.leagues).map(([id, group]) => {
           const closed = settings.collapsed.includes(id);
-          const leagueName = group[0].league?.name || competitions.find((l) => l.id === id)?.label || id;
+          const leagueName = resolveLeagueName(id, undefined, group[0].league?.name);
           const isFollowingLeague = settings.leagues.includes(id);
           return (
             <section key={id} className="overflow-hidden rounded-2xl border bg-card">
@@ -300,7 +302,7 @@ export function MatchesFeed() {
                   {group[0].league?.logo_url ? (
                     <img alt="" className="size-5" src={group[0].league.logo_url} />
                   ) : (
-                    <span>{group[0].league?.flag || competitions.find((l) => l.id === id)?.flag}</span>
+                    <span>{resolveLeagueFlag(id, undefined, group[0].league?.flag)}</span>
                   )}
                   <span className="truncate">{leagueName}</span>
                   <span className="text-xs text-muted-foreground">{group.length}</span>

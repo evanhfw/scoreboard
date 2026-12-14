@@ -9,8 +9,17 @@ import { api, isDemoMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { competitions, toggleItem, usePreferences } from "@/components/dashboard/preferences";
-import { useFavorites, useSearch, useTeamRecommendations } from "@/components/dashboard/queries";
+import {
+  competitions,
+  INITIAL_LEAGUES_COUNT,
+  LEAGUE_PRESETS,
+  resolveLeagueFlag,
+  resolveLeagueName,
+  toggleItem,
+  TOP_12_LEAGUES,
+  usePreferences,
+} from "@/components/dashboard/preferences";
+import { useFavorites, useLeagueCatalog, useSearch, useTeamRecommendations } from "@/components/dashboard/queries";
 import {
   computeLocalRecommendations,
   POPULAR_TEAMS,
@@ -27,21 +36,67 @@ export default function OnboardingPage() {
     savedLeagues.length > 0 ? savedLeagues : ["eng.1", "uefa.champions", "esp.1"],
   );
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
+  const [leagueQuery, setLeagueQuery] = useState("");
+  const [showAllCurated, setShowAllCurated] = useState(false);
+  const [clubLeagueFilter, setClubLeagueFilter] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const catalog = useLeagueCatalog();
   const search = useSearch(step === 2 && query.trim().length >= 2 ? query : "", 10);
-  const remoteRecs = useTeamRecommendations(selectedTeams, selectedLeagues, step === 2);
+  const effectiveClubLeagues = clubLeagueFilter ? [clubLeagueFilter] : selectedLeagues;
+  const remoteRecs = useTeamRecommendations(selectedTeams, effectiveClubLeagues, step === 2);
 
-  const initialTeams = useTeamRecommendations([], selectedLeagues, step === 2 && !isDemoMode);
+  const initialTeams = useTeamRecommendations([], effectiveClubLeagues, step === 2 && !isDemoMode);
   const visiblePopularTeams = useMemo(() => {
-    if (!isDemoMode) {
-      return (initialTeams.data ?? []).map((team) => ({ ...team, id: team.team_id }));
+    const base = !isDemoMode
+      ? (initialTeams.data ?? []).map((team) => ({ ...team, id: team.team_id }))
+      : POPULAR_TEAMS;
+    if (clubLeagueFilter) {
+      return base.filter((t) => t.league_id === clubLeagueFilter);
     }
-    if (selectedLeagues.length === 0) return POPULAR_TEAMS;
-    const inChosen = POPULAR_TEAMS.filter((t) => selectedLeagues.includes(t.league_id));
-    return inChosen.length > 0 ? inChosen : POPULAR_TEAMS;
-  }, [selectedLeagues, initialTeams.data]);
+    if (!isDemoMode || selectedLeagues.length === 0) return base;
+    const inChosen = base.filter((t) => selectedLeagues.includes(t.league_id));
+    return inChosen.length > 0 ? inChosen : base;
+  }, [clubLeagueFilter, selectedLeagues, initialTeams.data]);
+
+  const displayedLeagues = useMemo(() => {
+    const curatedMap = new Map(competitions.map((c) => [c.id, c]));
+    const q = leagueQuery.trim().toLowerCase();
+    if (q) {
+      const merged = new Map<string, { id: string; label: string; flag: string; broadcast?: string }>();
+      for (const c of competitions) {
+        merged.set(c.id, c);
+      }
+      for (const item of catalog.data ?? []) {
+        if (!merged.has(item.id)) {
+          merged.set(item.id, {
+            id: item.id,
+            label: resolveLeagueName(item.id, catalog.data, item.name),
+            flag: resolveLeagueFlag(item.id, catalog.data, item.flag),
+            broadcast: item.broadcast_label,
+          });
+        }
+      }
+      return Array.from(merged.values()).filter((l) => l.label.toLowerCase().includes(q));
+    }
+    const base = showAllCurated ? competitions : TOP_12_LEAGUES;
+    const baseIds = new Set(base.map((b) => b.id));
+    const extraSelected = selectedLeagues
+      .filter((id) => !baseIds.has(id))
+      .map((id) => {
+        const curated = curatedMap.get(id);
+        if (curated) return curated;
+        const cat = catalog.data?.find((c) => c.id === id);
+        return {
+          id,
+          label: resolveLeagueName(id, catalog.data, cat?.name),
+          flag: resolveLeagueFlag(id, catalog.data, cat?.flag),
+          broadcast: cat?.broadcast_label,
+        };
+      });
+    return [...base, ...extraSelected];
+  }, [leagueQuery, showAllCurated, catalog.data, selectedLeagues]);
 
   const recommendations = useMemo(() => {
     if (selectedTeams.length === 0) return [];
@@ -76,7 +131,7 @@ export default function OnboardingPage() {
   async function finish(skipTeams = false) {
     if (saving) return;
     setSaving(true);
-    const leaguesToSave = selectedLeagues.length > 0 ? selectedLeagues : competitions.map((c) => c.id);
+    const leaguesToSave = selectedLeagues;
     try {
       if (!skipTeams && selectedTeams.length > 0) {
         const existing = await favorites.refetch({ throwOnError: true });
@@ -132,59 +187,120 @@ export default function OnboardingPage() {
             </p>
           </div>
 
-          <div className="space-y-2">
-            {competitions.map((league) => {
-              const active = selectedLeagues.includes(league.id);
-              return (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {LEAGUE_PRESETS.map((preset) => (
                 <button
-                  key={league.id}
+                  key={preset.label}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleLeague(league.id)}
-                  className={cn(
-                    "flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors",
-                    active
-                      ? "border-live/45 bg-live/10 text-foreground"
-                      : "border-line bg-background/40 text-muted-foreground hover:border-foreground/20 hover:text-foreground",
-                  )}
+                  onClick={() => setSelectedLeagues([...preset.ids])}
+                  className="rounded-full border border-line bg-background/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="text-lg leading-none">{league.flag}</span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-foreground">{league.label}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">{league.broadcast}</p>
-                    </div>
-                  </div>
-                  <span
+                  {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSelectedLeagues([])}
+                className="rounded-full border border-line bg-background/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+              >
+                Clear
+              </button>
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              {selectedLeagues.length} selected
+            </span>
+          </div>
+
+          <div className="relative">
+            <Search
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              aria-label="Search competitions"
+              value={leagueQuery}
+              onChange={(e) => setLeagueQuery(e.target.value)}
+              placeholder="Search any competition…"
+              className="h-9 pl-8 text-xs"
+            />
+          </div>
+
+          {displayedLeagues.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              No competitions match &ldquo;{leagueQuery}&rdquo;.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {displayedLeagues.map((league) => {
+                const active = selectedLeagues.includes(league.id);
+                return (
+                  <button
+                    key={league.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleLeague(league.id)}
                     className={cn(
-                      "flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors",
+                      "flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-colors",
                       active
-                        ? "border-live bg-live text-emerald-950"
-                        : "border-line bg-transparent text-muted-foreground",
+                        ? "border-live/45 bg-live/10 text-foreground"
+                        : "border-line bg-background/40 text-muted-foreground hover:border-foreground/20 hover:text-foreground",
                     )}
                   >
-                    {active ? <Check size={14} strokeWidth={3} /> : <Plus size={14} />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="text-base leading-none">{league.flag}</span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-foreground">{league.label}</p>
+                        {league.broadcast && (
+                          <p className="truncate text-[10px] text-muted-foreground">{league.broadcast}</p>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        active
+                          ? "border-live bg-live text-emerald-950"
+                          : "border-line bg-transparent text-muted-foreground",
+                      )}
+                    >
+                      {active ? <Check size={12} strokeWidth={3} /> : <Plus size={12} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!leagueQuery.trim() && competitions.length > INITIAL_LEAGUES_COUNT && (
+            <button
+              type="button"
+              aria-expanded={showAllCurated}
+              onClick={() => setShowAllCurated((v) => !v)}
+              className="w-full rounded-xl border border-dashed border-line py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            >
+              {showAllCurated
+                ? "Show fewer"
+                : `Show ${competitions.length - INITIAL_LEAGUES_COUNT} more`}
+            </button>
+          )}
 
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               type="button"
-              onClick={() =>
-                setSelectedLeagues(
-                  selectedLeagues.length === competitions.length ? [] : competitions.map((c) => c.id),
-                )
-              }
+              disabled={saving}
+              onClick={() => void finish(true)}
               className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              {selectedLeagues.length === competitions.length ? "Clear all" : "Select all"}
+              Finish setup
             </button>
             <Button
               type="button"
-              onClick={() => setStep(2)}
+              disabled={saving}
+              onClick={() => {
+                setClubLeagueFilter(null);
+                setStep(2);
+              }}
               className="h-10 gap-1.5 px-5 text-xs font-bold shadow-lg shadow-live/20"
             >
               Next: Pick teams
@@ -202,6 +318,41 @@ export default function OnboardingPage() {
               Pick a club and we&apos;ll automatically surface its biggest rivals and title contenders.
             </p>
           </div>
+
+          {selectedLeagues.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                aria-pressed={clubLeagueFilter === null}
+                onClick={() => setClubLeagueFilter(null)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  clubLeagueFilter === null
+                    ? "border-live bg-live/15 text-live"
+                    : "border-line bg-background/40 text-muted-foreground hover:text-foreground",
+                )}
+              >
+                All selected
+              </button>
+              {selectedLeagues.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={clubLeagueFilter === id}
+                  onClick={() => setClubLeagueFilter((prev) => (prev === id ? null : id))}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    clubLeagueFilter === id
+                      ? "border-live bg-live/15 text-live"
+                      : "border-line bg-background/40 text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <span>{resolveLeagueFlag(id, catalog.data)}</span>
+                  <span>{resolveLeagueName(id, catalog.data)}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="relative">
             <Search

@@ -18,7 +18,15 @@ import {
   useTeamRecommendations,
   useToggleLeague,
 } from "./queries";
-import { competitions, toggleItem, usePreferences } from "./preferences";
+import {
+  competitions,
+  INITIAL_LEAGUES_COUNT,
+  resolveLeagueFlag,
+  resolveLeagueName,
+  toggleItem,
+  TOP_12_LEAGUES,
+  usePreferences,
+} from "./preferences";
 import { TeamLogo } from "./bits";
 
 function TeamLink({ id }: { id: string }) {
@@ -175,16 +183,112 @@ export function FollowTeams({ label = "Follow team" }: { label?: string }) {
   );
 }
 
+export function FollowLeagues({ label = "Follow league" }: { label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const { leagues } = usePreferences();
+  const toggleLeague = useToggleLeague();
+  const catalog = useLeagueCatalog();
+
+  const items = useMemo(() => {
+    const q = text.trim().toLowerCase();
+    if (q) {
+      const merged = new Map<string, { id: string; label: string; flag: string }>();
+      for (const c of competitions) {
+        merged.set(c.id, { id: c.id, label: c.label, flag: c.flag });
+      }
+      for (const item of catalog.data ?? []) {
+        if (!merged.has(item.id)) {
+          merged.set(item.id, {
+            id: item.id,
+            label: resolveLeagueName(item.id, catalog.data, item.name),
+            flag: resolveLeagueFlag(item.id, catalog.data, item.flag),
+          });
+        }
+      }
+      return Array.from(merged.values()).filter((l) => l.label.toLowerCase().includes(q));
+    }
+    return showAll ? competitions : TOP_12_LEAGUES;
+  }, [text, showAll, catalog.data]);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-live hover:bg-live/10"
+      >
+        <Plus size={16} />
+        {label}
+      </button>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
+        <DialogTitle>Follow leagues</DialogTitle>
+        <DialogDescription>
+          Pick competitions to pin to your sidebar and personalise your matchday feed.
+        </DialogDescription>
+        <div className="space-y-3">
+          <input
+            aria-label="Find a league"
+            className="w-full rounded-xl border bg-background p-3 text-sm"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Find a league…"
+          />
+          {items.length === 0 ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">No leagues found</p>
+          ) : (
+            <div className="space-y-1">
+              {items.map((l) => {
+                const active = leagues.includes(l.id);
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleLeague(l.id, l.label)}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-lg p-2 text-left text-sm transition-colors hover:bg-muted",
+                      active && "bg-live/10 font-medium",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span>{l.flag}</span>
+                      <span className="truncate">{l.label}</span>
+                    </span>
+                    {active ? <Check size={16} className="shrink-0 text-live" /> : <Plus size={16} className="shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!text.trim() && competitions.length > INITIAL_LEAGUES_COUNT && (
+            <button
+              type="button"
+              aria-expanded={showAll}
+              onClick={() => setShowAll((v) => !v)}
+              className="w-full rounded-xl border border-dashed border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showAll ? "Show fewer" : `Show ${competitions.length - INITIAL_LEAGUES_COUNT} more`}
+            </button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PersonalNav() {
   const favorites = useFavorites();
   const { leagues } = usePreferences();
   const toggleLeague = useToggleLeague();
 
   const catalog = useLeagueCatalog();
-  const followedLeagues = leagues.map((id) => competitions.find((c) => c.id === id) ?? {
-    id, label: catalog.data?.find((c) => c.id === id)?.name ?? id, flag: "⚽",
-  });
-  const otherLeagues = competitions.filter((c) => !leagues.includes(c.id));
+  const followedLeagues = leagues.map((id) => ({
+    id,
+    label: resolveLeagueName(id, catalog.data),
+    flag: resolveLeagueFlag(id, catalog.data),
+  }));
 
   return (
     <div className="space-y-6 border-t pt-5">
@@ -195,65 +299,34 @@ export function PersonalNav() {
         ))}
         <FollowTeams />
       </section>
-      <section className="space-y-3">
-        <div>
-          <h3 className="eyebrow mb-2 px-2">Following leagues</h3>
-          {followedLeagues.length === 0 ? (
-            <p className="px-2 text-xs text-muted-foreground">No leagues followed yet.</p>
-          ) : (
-            followedLeagues.map((l) => (
-              <div key={l.id} className="group flex items-center rounded-lg hover:bg-elevated">
-                <Link
-                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2 text-sm"
-                  href={"/leagues/" + l.id}
-                >
-                  <span>{l.flag}</span>
-                  <span className="truncate">{l.label}</span>
-                </Link>
-                <button
-                  type="button"
-                  title={"Unfollow " + l.label}
-                  aria-label={"Unfollow " + l.label}
-                  aria-pressed={true}
-                  className="mr-1 rounded-md p-1.5 text-live hover:bg-live/15"
-                  onClick={() => toggleLeague(l.id, l.label)}
-                >
-                  <Check size={14} />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-        {otherLeagues.length > 0 && (
-          <div>
-            <h4 className="mb-1.5 px-2 text-[11px] font-medium text-muted-foreground/80">
-              More competitions
-            </h4>
-            {otherLeagues.map((l) => (
-              <div key={l.id} className="flex items-center rounded-lg hover:bg-elevated">
-                <Link
-                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2 text-sm text-muted-foreground hover:text-foreground"
-                  href={"/leagues/" + l.id}
-                >
-                  <span>{l.flag}</span>
-                  <span className="truncate">{l.label}</span>
-                </Link>
-                <button
-                  type="button"
-                  title={"Follow " + l.label}
-                  aria-label={"Follow " + l.label}
-                  aria-pressed={false}
-                  className={cn(
-                    "mr-1 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-live/15 hover:text-live",
-                  )}
-                  onClick={() => toggleLeague(l.id, l.label)}
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
+      <section className="space-y-2">
+        <h3 className="eyebrow px-2">Following leagues</h3>
+        {followedLeagues.length === 0 ? (
+          <p className="px-2 text-xs text-muted-foreground">No leagues followed yet.</p>
+        ) : (
+          followedLeagues.map((l) => (
+            <div key={l.id} className="group flex items-center rounded-lg hover:bg-elevated">
+              <Link
+                className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2 text-sm"
+                href={"/leagues/" + l.id}
+              >
+                <span>{l.flag}</span>
+                <span className="truncate">{l.label}</span>
+              </Link>
+              <button
+                type="button"
+                title={"Unfollow " + l.label}
+                aria-label={"Unfollow " + l.label}
+                aria-pressed={true}
+                className="mr-1 rounded-md p-1.5 text-live hover:bg-live/15"
+                onClick={() => toggleLeague(l.id, l.label)}
+              >
+                <Check size={14} />
+              </button>
+            </div>
+          ))
         )}
+        <FollowLeagues />
       </section>
     </div>
   );

@@ -69,3 +69,144 @@ test("onboarding saves real team IDs, preserves favorites and retries a failed l
   await expect(page).toHaveURL(/\/matches$/);
   expect(favorites).toEqual(["100", "364"]);
 });
+
+test("onboarding shows Top 12, expands +8, searches full catalog, and clears without fallback", async ({ page }) => {
+  let savedLeagues: string[] | null = null;
+  await page.route("**/api/v1/**", (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/leagues") && req.method() === "GET") {
+      return route.fulfill({
+        json: {
+          leagues: [
+            { id: "eng.1", name: "Premier League" },
+            { id: "sco.1", name: "Scottish Premiership" },
+          ],
+        },
+      });
+    }
+    if (path.endsWith("/me/leagues") && req.method() === "PUT") {
+      savedLeagues = req.postDataJSON().league_ids;
+      return route.fulfill({ json: { league_ids: savedLeagues } });
+    }
+    return route.fulfill({ status: 401, json: {} });
+  });
+
+  await page.goto("/onboarding");
+  await expect(page.getByRole("button", { name: /Premier League/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /UEFA Champions League/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Major League Soccer/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Liga Portugal/ })).toHaveCount(0);
+  await expect(page.getByText("eng.1")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show 8 more" }).click();
+  await expect(page.getByRole("button", { name: /Liga Portugal/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Brazilian Serie A/ })).toBeVisible();
+
+  await page.getByLabel("Search competitions").fill("Scottish");
+  const scottish = page.getByRole("button", { name: /Scottish Premiership/ });
+  await expect(scottish).toBeVisible();
+  await scottish.click();
+  await expect(scottish).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByLabel("Search competitions").fill("");
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
+
+  await expect(page).toHaveURL(/\/matches$/);
+  expect(savedLeagues).toEqual([]);
+});
+
+test("sidebar Follow league dialog toggles leagues with full names", async ({ page }) => {
+  let followedLeagues = ["eng.1"];
+  await page.route("**/api/v1/**", (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/auth/me")) {
+      return route.fulfill({ json: { user: { id: "u1", email: "u@example.com", name: "User", role: "PUBLIC", spoiler_free_default: false } } });
+    }
+    if (path.endsWith("/me/favorites")) {
+      return route.fulfill({ json: { team_ids: [] } });
+    }
+    if (path.endsWith("/me/leagues")) {
+      if (req.method() === "PUT") followedLeagues = req.postDataJSON().league_ids;
+      return route.fulfill({ json: { league_ids: followedLeagues } });
+    }
+    if (path.endsWith("/leagues")) {
+      return route.fulfill({ json: { leagues: [{ id: "eng.1", name: "Premier League" }, { id: "ger.1", name: "Bundesliga" }] } });
+    }
+    if (path.endsWith("/matches") || path.endsWith("/matches/featured")) {
+      return route.fulfill({ json: { matches: [] } });
+    }
+    return route.fulfill({ json: {} });
+  });
+
+  await page.goto("/matches");
+  await page.getByRole("button", { name: "Follow league" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Find a league").fill("Bundesliga");
+  const bundesligaBtn = dialog.getByRole("button", { name: /Bundesliga/ });
+  await bundesligaBtn.click();
+  await expect(bundesligaBtn).toHaveAttribute("aria-pressed", "true");
+  expect(followedLeagues).toContain("ger.1");
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: /Bundesliga/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Unfollow Bundesliga" }).click();
+  expect(followedLeagues).not.toContain("ger.1");
+});
+
+test("LeagueView uses grouped searchable picker without leaking raw slugs", async ({ page }) => {
+  await page.route("**/api/v1/**", (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/leagues")) {
+      return route.fulfill({
+        json: {
+          leagues: [
+            { id: "eng.1", name: "Premier League" },
+            { id: "ger.1", name: "Bundesliga" },
+            { id: "sco.1", name: "Scottish Premiership" },
+          ],
+        },
+      });
+    }
+    if (path.includes("/standings")) {
+      const leagueId = path.split("/").slice(-2)[0];
+      const names: Record<string, string> = {
+        "eng.1": "Premier League",
+        "ger.1": "Bundesliga",
+        "sco.1": "Scottish Premiership",
+      };
+      return route.fulfill({
+        json: {
+          league: { id: leagueId, name: names[leagueId] ?? "Competition" },
+          season: "2026/27",
+          rows: [],
+        },
+      });
+    }
+    if (path.includes("/leaders")) {
+      return route.fulfill({ json: { scorers: [], assists: [] } });
+    }
+    if (path.endsWith("/me/leagues")) {
+      return route.fulfill({ json: { league_ids: ["eng.1"] } });
+    }
+    return route.fulfill({ status: 401, json: {} });
+  });
+
+  await page.goto("/leagues/eng.1");
+  await expect(page.getByText("eng.1")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "All competitions" }).click();
+  const picker = page.locator("[data-slot='popover-content']");
+  await expect(picker.getByText("Following", { exact: true })).toBeVisible();
+  await expect(picker.getByText("Popular", { exact: true })).toBeVisible();
+
+  await page.getByLabel("Search competitions").fill("Scottish");
+  await page.getByRole("button", { name: /Scottish Premiership/ }).click();
+
+  await expect(page).toHaveURL(/\/leagues\/sco\.1$/);
+  await expect(page.getByText("Scottish Premiership").first()).toBeVisible();
+  await expect(page.getByText("sco.1")).toHaveCount(0);
+});

@@ -5,9 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  List,
   Plus,
-  Rows3,
   CalendarX,
   LayoutGrid,
 } from "lucide-react";
@@ -203,29 +201,18 @@ export function MatchesFeed() {
             }}
           />
         </div>
-        <div className="flex items-center gap-1">
-          <div className="no-scrollbar flex flex-1 gap-1 overflow-x-auto">
-            {filters.map((f) => (
-              <button
-                key={f}
-                aria-pressed={f === filter}
-                className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-elevated aria-pressed:bg-live aria-pressed:text-primary-foreground sm:text-sm"
-                onClick={() => choose(f)}
-              >
-                {f}
-                {f === "Live" && live.data ? " " + liveRows.length : f === "Pinned" ? " " + pins.length : ""}
-              </button>
-            ))}
-          </div>
-          <button
-            className="tool"
-            aria-label="Compact fixtures"
-            title={settings.compact ? "Use comfortable rows" : "Use compact rows"}
-            aria-pressed={settings.compact}
-            onClick={() => settings.change({ compact: !settings.compact })}
-          >
-            {settings.compact ? <Rows3 /> : <List />}
-          </button>
+        <div className="no-scrollbar flex gap-1 overflow-x-auto">
+          {filters.map((f) => (
+            <button
+              key={f}
+              aria-pressed={f === filter}
+              className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-elevated aria-pressed:bg-live aria-pressed:text-primary-foreground sm:text-sm"
+              onClick={() => choose(f)}
+            >
+              {f}
+              {f === "Live" && live.data ? " " + liveRows.length : f === "Pinned" ? " " + pins.length : ""}
+            </button>
+          ))}
         </div>
       </div>
       {filter === "All" && current === today && liveRows.length > 0 && (

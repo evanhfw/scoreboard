@@ -41,7 +41,9 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
     } catch {
       // Non-JSON error body; keep status text.
     }
-    throw new ApiError(res.status, code, message);
+    // Staging reserves HTTP 401 for the proxy's Basic Auth challenge.
+    const status = res.status === 403 && code === "unauthorized" ? 401 : res.status;
+    throw new ApiError(status, code, message);
   }
 
   if (res.status === 204) return undefined as T;
@@ -97,13 +99,15 @@ export async function postSSE(
 
   if (!res.ok || !res.body) {
     let message = res.statusText || "Stream failed";
+    let status = res.status;
     try {
-      const data = (await res.json()) as { message?: string };
+      const data = (await res.json()) as { error?: string; message?: string };
+      if (status === 403 && data.error === "unauthorized") status = 401;
       message = data.message ?? message;
     } catch {
       // Keep status text.
     }
-    throw new ApiError(res.status, "stream_failed", message);
+    throw new ApiError(status, "stream_failed", message);
   }
 
   const reader = res.body.getReader();

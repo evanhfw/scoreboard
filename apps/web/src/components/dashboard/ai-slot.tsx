@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, RefreshCw, Sparkles } from "lucide-react";
-import { ApiError } from "@/lib/api";
+import Link from "next/link";
+import { Loader2, LogIn, RefreshCw, Sparkles } from "lucide-react";
+import { ApiError, isUnauthorized } from "@/lib/api";
 import type { MatchStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,6 +41,7 @@ export function AiSlot({
   const [open, setOpen] = useState(false);
   const query = useAISummary(matchId, kind, open);
   const notReady = query.error instanceof ApiError && query.error.status === 409;
+  const unauthorized = isUnauthorized(query.error);
 
   return (
     <div
@@ -81,13 +83,22 @@ export function AiSlot({
           ) : query.isError ? (
             <div className="flex flex-wrap items-center gap-2 text-xs text-violet-200/90">
               <span>
-                {notReady
-                  ? "Check back after full-time for a recap."
-                  : query.error instanceof Error
-                    ? query.error.message
-                    : "AI is unavailable right now."}
+                {unauthorized
+                  ? "Sign in to view AI match summaries."
+                  : notReady
+                    ? "Check back after full-time for a recap."
+                    : query.error instanceof Error
+                      ? query.error.message
+                      : "AI is unavailable right now."}
               </span>
-              {!notReady && (
+              {unauthorized ? (
+                <Link
+                  href="/signin"
+                  className="inline-flex items-center gap-1 font-semibold text-violet-300 hover:underline"
+                >
+                  <LogIn className="size-3" /> Sign in
+                </Link>
+              ) : !notReady ? (
                 <button
                   type="button"
                   onClick={() => void query.refetch()}
@@ -95,7 +106,7 @@ export function AiSlot({
                 >
                   <RefreshCw className="size-3" /> Try again
                 </button>
-              )}
+              ) : null}
             </div>
           ) : (
             <>

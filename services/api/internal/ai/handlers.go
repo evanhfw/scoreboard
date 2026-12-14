@@ -46,9 +46,9 @@ func RegisterRoutes(r chi.Router, deps Deps) {
 		h.svc.llm.record = deps.Metrics.RecordAI
 	}
 	r.Route("/api/v1/ai", func(r chi.Router) {
-		r.Get("/matches/{id}/preview", h.preview)
-		r.Get("/matches/{id}/catchup", h.catchup)
-		r.Get("/matches/{id}/recap", h.recap)
+		r.Get("/matches/{id}/preview", requireUser(h.preview))
+		r.Get("/matches/{id}/catchup", requireUser(h.catchup))
+		r.Get("/matches/{id}/recap", requireUser(h.recap))
 		r.Get("/daily-brief", h.dailyBrief)
 		r.Post("/copilot/stream", h.copilot)
 	})
@@ -66,6 +66,16 @@ func (h *handler) logger() *slog.Logger {
 		return h.log
 	}
 	return slog.Default()
+}
+
+func requireUser(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if u, ok := auth.UserFrom(r.Context()); !ok || u == nil {
+			httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Sesi tidak valid atau sudah berakhir.")
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (h *handler) preview(w http.ResponseWriter, r *http.Request) {

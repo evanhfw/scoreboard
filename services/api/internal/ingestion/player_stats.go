@@ -3,6 +3,7 @@ package ingestion
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"time"
 )
@@ -51,9 +52,11 @@ func (p *Poller) PlayerStats(ctx context.Context, league, id string) PlayerStats
 	season := cache.seasons[key]
 	cache.mu.Unlock()
 	path := fmt.Sprintf("/v2/sports/soccer/leagues/%s/seasons/%d/types/%s/athletes/%s/statistics", league, season.Year, url.PathEscape(season.Type.ID), url.PathEscape(id))
-	base := "https://sports.core.api.espn.com"
-	if espn.BaseURL != defaultESPNBaseURL {
-		base = espn.BaseURL
+	// The site feed proxy only serves site.api.espn.com. The separate Core
+	// statistics API is reachable directly and shares the request deadline.
+	core := espn
+	if espn.BaseURL == defaultESPNBaseURL {
+		core = &ESPNProvider{BaseURL: "https://sports.core.api.espn.com", HTTPClient: http.DefaultClient}
 	}
 	if err := p.refresh(ctx, path, 30*time.Minute, func() error {
 		var payload struct {
@@ -66,7 +69,7 @@ func (p *Poller) PlayerStats(ctx context.Context, league, id string) PlayerStats
 				}
 			}
 		}
-		if err := espn.getJSON(ctx, base+path, &payload); err != nil {
+		if err := core.getJSON(ctx, core.BaseURL+path, &payload); err != nil {
 			return err
 		}
 		values := map[string]float64{}

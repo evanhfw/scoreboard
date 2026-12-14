@@ -95,3 +95,23 @@ test("wall follows a live goal and restores the selected layout after focus", as
   await page.keyboard.press("Escape");
   await expect(tiles).toHaveCount(2);
 });
+
+test("upcoming match offers Google Calendar and ICS", async ({ page }) => {
+  await page.route("**/api/v1/matches/future", (route) => route.fulfill({
+    json: { match: {
+      id: "future", status: "UPCOMING", league_id: "eng.1",
+      kickoff_at: "2030-01-02T01:30:00+07:00", stadium: "A & B",
+      home_team: { name: "Arsenal" }, away_team: { name: "Liverpool" },
+    }, events: [], meetings: [] },
+  }));
+  await page.goto("/matches/future");
+  await page.getByRole("button", { name: "Add to calendar" }).click();
+  const google = page.getByRole("link", { name: "Google Calendar" });
+  const url = new URL((await google.getAttribute("href"))!);
+  expect(url.origin).toBe("https://calendar.google.com");
+  expect(url.searchParams.get("text")).toBe("Arsenal vs Liverpool");
+  expect(url.searchParams.get("dates")).toBe("20300101T183000Z/20300101T203000Z");
+  expect(url.searchParams.get("location")).toBe("A & B");
+  expect(url.searchParams.get("details")).toContain(page.url());
+  await expect(page.getByText("Download .ics")).toHaveAttribute("href", "/api/v1/matches/future/ics");
+});

@@ -1,7 +1,8 @@
 "use client";
+import { MatchCalendar } from "./match-calendar";
 import { useEffect, useState, useRef, useMemo } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarPlus, ChevronRight, PlayCircle, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, ChevronRight, PlayCircle, Sparkles, Users } from "lucide-react";
 import type { MatchDetail, MatchEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useUI } from "@/stores/ui";
@@ -84,13 +85,7 @@ function MatchContent({ detail }: { detail: MatchDetail }) {
         <div className="flex items-center gap-2 text-xs">
           <span className="mr-auto font-medium text-muted-foreground">{m.stadium || "Match centre"}</span>
           <PinButton id={m.id} />
-          <a
-            className="tool"
-            aria-label="Add to calendar"
-            href={"/api/v1/matches/" + encodeURIComponent(m.id) + "/ics"}
-          >
-            <CalendarPlus />
-          </a>
+          <MatchCalendar match={m} compact />
         </div>
         <Scoreboard match={m} form={m.status === "UPCOMING"} />
         {!hidden && !!scorers.length && (

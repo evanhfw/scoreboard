@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { social } from "@/lib/share";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
 import { LandingNav } from "@/components/landing/landing-nav";
@@ -8,10 +8,11 @@ import { PreviewSection } from "@/components/landing/preview-section";
 import { FeaturesSection } from "@/components/landing/features-section";
 import styles from "@/components/landing/landing.module.css";
 
-export const metadata: Metadata = {
-  title: "Live football scores and match stats",
-  description: "Follow live scores, explore match stats and catch up with AI summaries. Kick-off times adjust to your time zone.",
-};
+export async function generateMetadata() {
+  const title = "Live football scores and match stats";
+  const description = "Follow live scores, explore match stats and catch up with AI summaries. Kick-off times adjust to your time zone.";
+  return { title, description, ...await social("Scoreboard — More than the score.", description) };
+}
 
 const questions = [
   ["Is Scoreboard free?", "You can create an account for free. Some features, including WhatsApp alerts, are reserved for VIP members."],

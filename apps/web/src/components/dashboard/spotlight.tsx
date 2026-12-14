@@ -1,7 +1,8 @@
 "use client";
+import { MatchCalendar } from "./match-calendar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarPlus, Radio } from "lucide-react";
+import { ArrowUpRight, Radio } from "lucide-react";
 import type { Match } from "@/lib/types";
 import { useUI } from "@/stores/ui";
 import { useMatch, useTeam } from "./queries";
@@ -161,10 +162,7 @@ export function Spotlight({ match, quick = false }: { match: Match; quick?: bool
         </Link>
         {upcoming && (
           <>
-            <a className="tool" href={"/api/v1" + href + "/ics"}>
-              <CalendarPlus />
-              Add to calendar
-            </a>
+            <MatchCalendar match={m} />
             <Link className="tool" href={href + "?tab=h2h"}>
               H2H
             </Link>

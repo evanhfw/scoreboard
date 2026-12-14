@@ -55,10 +55,11 @@ type Poller struct {
 
 	group singleflight.Group
 
-	prev          map[string]matchSnapshot
-	summarized    map[string]string
-	lastStandings time.Time
-	lastRoster    time.Time
+	prev                map[string]matchSnapshot
+	summarized          map[string]string
+	lastPreviousDayPoll map[string]time.Time
+	lastStandings       time.Time
+	lastRoster          time.Time
 
 	now func() time.Time
 }
@@ -121,16 +122,17 @@ func newPoller(provider FootballDataProvider, store Store, bus Publisher, live, 
 		log = slog.Default()
 	}
 	return &Poller{
-		provider:      provider,
-		store:         store,
-		bus:           bus,
-		log:           log,
-		liveEvery:     live,
-		upcomingEvery: upcoming,
-		idleEvery:     idle,
-		prev:          make(map[string]matchSnapshot),
-		summarized:    make(map[string]string),
-		now:           time.Now,
+		provider:            provider,
+		store:               store,
+		bus:                 bus,
+		log:                 log,
+		liveEvery:           live,
+		upcomingEvery:       upcoming,
+		idleEvery:           idle,
+		prev:                make(map[string]matchSnapshot),
+		summarized:          make(map[string]string),
+		lastPreviousDayPoll: make(map[string]time.Time),
+		now:                 time.Now,
 	}
 }
 

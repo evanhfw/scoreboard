@@ -418,3 +418,32 @@ func TestDiffSkipsBaseline(t *testing.T) {
 		t.Fatalf("baseline diff events=%d states=%d", len(ev), len(st))
 	}
 }
+
+func TestPreviousDayResultWithoutLiveSnapshot(t *testing.T) {
+	now := time.Date(2026, 1, 2, 20, 0, 0, 0, wib)
+	match := baseMatch()
+	match.Status, match.Minute, match.HomeScore = "FINISHED", "FT", 2
+	provider := &fakeProvider{
+		league:        LeagueInfo{ID: match.LeagueID},
+		matchesByDate: map[string][]MatchInfo{"20260101": {match}},
+	}
+	pub := &fakePublisher{}
+	p := testPoller(provider, &fakeStore{}, pub)
+	p.now = func() time.Time { return now }
+	p.pollOnce(context.Background())
+	if got := p.prev[match.ID]; got.Status != "FINISHED" || got.HomeScore != 2 || len(pub.states) != 0 {
+		t.Fatalf("expected a silent final score backfill, got %+v", got)
+	}
+	now = now.Add(5 * time.Minute)
+	p.pollOnce(context.Background())
+	if len(provider.fetchedDates) != 3 {
+		t.Fatalf("unexpected requests between reconciliations: %v", provider.fetchedDates)
+	}
+	now = now.Add(25 * time.Minute)
+	match.HomeScore = 3
+	provider.matchesByDate["20260101"] = []MatchInfo{match}
+	p.pollOnce(context.Background())
+	if p.prev[match.ID].HomeScore != 3 {
+		t.Fatal("missed corrected result on next reconciliation")
+	}
+}

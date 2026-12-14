@@ -71,12 +71,18 @@ func (p *Poller) fetchLeagueScoreboards(
 		return Scoreboard{}, err
 	}
 
-	// Include unfinished fixtures from the previous provider day when tracked live fixtures exist
-	// or during the early hours of a new day when late-night games cross midnight.
-	needPrevDay := len(trackedLive) > 0 || now.UTC().Hour() < 6 || now.In(wib).Hour() < 6
+	// A restart or outage can skip the whole LIVE phase. Reconcile yesterday
+	// at startup and periodically even when no live fixture was recorded.
+	last := p.lastPreviousDayPoll[league.ID]
+	reconcile := last.IsZero() || last.Format("20060102") != todayKey || now.Sub(last) >= 30*time.Minute
+	needPrevDay := reconcile || len(trackedLive) > 0 || now.UTC().Hour() < 6 || now.In(wib).Hour() < 6
 	if !needPrevDay {
 		for _, snap := range p.prev {
-			if snap.LeagueID == league.ID && snap.Status == "LIVE" {
+			if snap.LeagueID != league.ID {
+				continue
+			}
+			pending := snap.Status == "UPCOMING" && snap.KickoffAt.Before(now) && now.Sub(snap.KickoffAt) < 4*time.Hour
+			if snap.Status == "LIVE" || pending {
 				needPrevDay = true
 				break
 			}
@@ -96,12 +102,18 @@ func (p *Poller) fetchLeagueScoreboards(
 		return sbToday, nil
 	}
 
+	if reconcile {
+		p.lastPreviousDayPoll[league.ID] = now
+	}
+
 	byID := make(map[string]MatchInfo, len(sbToday.Matches)+len(sbPrev.Matches))
 	order := make([]string, 0, len(sbToday.Matches)+len(sbPrev.Matches))
 	for _, m := range sbPrev.Matches {
 		_, wasTracked := trackedLive[m.ID]
 		prevSnap, hadPrev := p.prev[m.ID]
-		if m.Status == "LIVE" || wasTracked || (hadPrev && prevSnap.Status == "LIVE") {
+		unfinished := hadPrev && (prevSnap.Status == "LIVE" || prevSnap.Status == "UPCOMING")
+		final := m.Status == "FINISHED" || m.Status == "POSTPONED"
+		if m.Status == "LIVE" || wasTracked || unfinished || (final && reconcile) {
 			byID[m.ID] = m
 			order = append(order, m.ID)
 		}
@@ -205,6 +217,10 @@ func (p *Poller) commitMatch(
 
 		if hadBefore {
 			committedEvents, committedState = diffMatch(before, snap, now)
+			// A missed game needs a final state, not a replay of every goal.
+			if before.Status == "UPCOMING" && snap.Status == "FINISHED" {
+				committedEvents = nil
+			}
 		}
 		if p.txHook != nil && tx != nil && (len(committedEvents) > 0 || committedState != nil) {
 			var states []eventbus.MatchStateUpdated

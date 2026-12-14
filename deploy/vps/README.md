@@ -6,7 +6,8 @@ Caddy container** here. One edge proxy only.
 ```sh
 git clone <repo> && cd <repo>
 cp deploy/.env.example deploy/.env   # POSTGRES_PASSWORD, SESSION_SECRET, APP_URL
-docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml pull
+docker compose -f deploy/docker-compose.yml -f deploy/vps/docker-compose.yml up -d --no-build
 ```
 
 That publishes:
@@ -23,8 +24,8 @@ then `sudo systemctl reload caddy`.
   datacenter VPS).
   Live ingestion then stays empty; route egress via a residential host or keep
   the ingestion worker there.
-- Images are built from this repo (`docker compose build api web` before `up`,
-  or pull from a registry if you add one).
+- The release workflow publishes API and web images to GHCR. Log in with
+  package read access before pulling private images.
 - `.env` stays out of git. `APP_URL` must match the public hostname so OAuth
   redirects and cookies are correct.
 

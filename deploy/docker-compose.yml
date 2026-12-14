@@ -30,8 +30,7 @@ services:
       retries: 10
 
   api:
-    image: football-superapps-api:latest
-    pull_policy: never
+    image: ghcr.io/evanhfw/pitchpulse-api:${PITCHPULSE_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file:
       - .env
@@ -49,8 +48,7 @@ services:
         condition: service_healthy
 
   web:
-    image: football-superapps-web:latest
-    pull_policy: never
+    image: ghcr.io/evanhfw/pitchpulse-web:${PITCHPULSE_IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8453:3000"

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $# == 2 && $1 =~ ^[a-zA-Z0-9_-]+$ && $2 =~ ^sha-[0-9a-f]{40}$ ]]
+export PITCHPULSE_IMAGE_TAG="$2"
+cd /opt/pitchpulse
+exec 9>/run/lock/pitchpulse-deploy.lock
+flock 9
+
+export DOCKER_CONFIG
+DOCKER_CONFIG=$(mktemp -d)
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+docker login ghcr.io --username "$1" --password-stdin
+compose=(docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.sumo.yml)
+"${compose[@]}" pull
+"${compose[@]}" up -d --no-build --wait --wait-timeout 120
+curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:18080/healthz
+curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:8453/ -o /dev/null

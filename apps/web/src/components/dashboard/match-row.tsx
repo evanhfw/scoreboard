@@ -1,7 +1,8 @@
 "use client";
+import { CalendarLinks } from "./match-calendar";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Pin, PinOff, Ellipsis, CalendarPlus, ArrowUpRight, EyeOff } from "lucide-react";
+import { Pin, PinOff, Ellipsis, ArrowUpRight, EyeOff } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import type { Match } from "@/lib/types";
 import { useUI } from "@/stores/ui";
@@ -144,10 +145,7 @@ export function MatchRow({ match: m, preview }: { match: Match; preview: () => v
               <ArrowUpRight size={15} />
               Quick view
             </button>
-            <a className="flex items-center gap-2" href={"/api/v1" + href + "/ics"}>
-              <CalendarPlus size={15} />
-              Add to calendar
-            </a>
+            <CalendarLinks match={m} />
             {m.broadcast_label && <span className="text-xs text-muted-foreground">{m.broadcast_label}</span>}
           </PopoverContent>
         </Popover>

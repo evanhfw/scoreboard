@@ -158,7 +158,7 @@ func (h *handlers) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, 401, "invalid_otp", "Code invalid or expired. Check the latest email or request a new code.")
 		return
 	}
-	user, err := h.emailUser(r.Context(), email, "")
+	user, isNew, err := h.emailUser(r.Context(), email, "")
 	if err != nil {
 		h.serverError(w, "otp_user", err)
 		return
@@ -167,5 +167,5 @@ func (h *handlers) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, "create_session", err)
 		return
 	}
-	httpx.WriteJSON(w, 200, authResponse{User: user})
+	httpx.WriteJSON(w, 200, authResponse{User: user, IsNewUser: isNew})
 }

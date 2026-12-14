@@ -185,6 +185,12 @@ func (s *Service) complete(ctx context.Context, system, user string) (string, er
 
 // StreamCopilot grounds the query and streams the answer token by token.
 func (s *Service) StreamCopilot(ctx context.Context, matchID, query string, onToken func(string) error) error {
+	return s.StreamCopilotWithLimit(ctx, matchID, query, 0, onToken)
+}
+
+// StreamCopilotWithLimit grounds the query, applies output guardrails and a max
+// token cap, and streams the answer token by token.
+func (s *Service) StreamCopilotWithLimit(ctx context.Context, matchID, query string, maxTokens int64, onToken func(string) error) error {
 	if !s.Available() {
 		return ErrUnavailable
 	}
@@ -192,7 +198,8 @@ func (s *Service) StreamCopilot(ctx context.Context, matchID, query string, onTo
 	if err != nil {
 		return err
 	}
-	return s.llm.Stream(ctx, copilotSystemPrompt, copilotPrompt(contextText, query), onToken)
+	guard := newOutputGuard(onToken)
+	return s.llm.StreamWithLimit(ctx, copilotSystemPrompt, copilotPrompt(contextText, query), maxTokens, guard.Write)
 }
 
 func (s *Service) copilotContext(ctx context.Context, matchID string) (string, error) {
@@ -218,7 +225,8 @@ func (s *Service) copilotContext(ctx context.Context, matchID string) (string, e
 	return "Pertandingan hari ini:\n" + renderMatchBriefs(matches), nil
 }
 
-// rateLimiter is a per-user daily counter with Redis and in-memory fallback.
+// rateLimiter is a multi-window counter (daily + per-minute burst) with Redis
+// and in-memory fallback.
 type rateLimiter struct {
 	rdb goredis.UniversalClient
 	mu  sync.Mutex
@@ -226,8 +234,8 @@ type rateLimiter struct {
 }
 
 type memCounter struct {
-	day   string
-	count int
+	bucket string
+	count  int
 }
 
 func newRateLimiter(rdb goredis.UniversalClient) *rateLimiter {
@@ -236,8 +244,15 @@ func newRateLimiter(rdb goredis.UniversalClient) *rateLimiter {
 
 // Allow increments the user's daily counter and reports whether the call is allowed.
 func (l *rateLimiter) Allow(ctx context.Context, userID string, limit int) (bool, time.Duration) {
+	allowed, _, retryAfter := l.AllowDaily(ctx, "user", userID, limit)
+	return allowed, retryAfter
+}
+
+// AllowDaily increments a scoped daily counter (WIB calendar day) and returns
+// whether the call is allowed, remaining quota, and time until reset.
+func (l *rateLimiter) AllowDaily(ctx context.Context, scope, id string, limit int) (bool, int, time.Duration) {
 	if limit <= 0 {
-		return true, 0
+		return true, 0, 0
 	}
 	now := time.Now().In(wib)
 	day := now.Format("2006-01-02")
@@ -245,23 +260,58 @@ func (l *rateLimiter) Allow(ctx context.Context, userID string, limit int) (bool
 	retryAfter := time.Until(nextDay)
 
 	if l.rdb != nil {
-		key := fmt.Sprintf("ai:copilot:%s:%s", userID, day)
+		key := fmt.Sprintf("ai:copilot:%s:%s:%s", scope, id, day)
 		count, err := l.rdb.Incr(ctx, key).Result()
 		if err == nil {
 			if count == 1 {
 				_ = l.rdb.ExpireAt(ctx, key, now.Add(retryAfter)).Err()
 			}
+			rem := max(0, limit-int(count))
+			return count <= int64(limit), rem, retryAfter
+		}
+	}
+
+	memKey := scope + ":" + id
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	entry := l.mem[memKey]
+	if entry.bucket != day {
+		entry = memCounter{bucket: day}
+	}
+	entry.count++
+	l.mem[memKey] = entry
+	rem := max(0, limit-entry.count)
+	return entry.count <= limit, rem, retryAfter
+}
+
+// AllowMinute increments a per-minute burst counter for the given identifier.
+func (l *rateLimiter) AllowMinute(ctx context.Context, id string, limit int) (bool, time.Duration) {
+	if limit <= 0 {
+		return true, 0
+	}
+	now := time.Now().UTC()
+	bucket := now.Format("2006-01-02T15:04")
+	retryAfter := time.Until(now.Truncate(time.Minute).Add(time.Minute))
+
+	if l.rdb != nil {
+		key := fmt.Sprintf("ai:copilot:burst:%s:%s", id, bucket)
+		count, err := l.rdb.Incr(ctx, key).Result()
+		if err == nil {
+			if count == 1 {
+				_ = l.rdb.Expire(ctx, key, time.Minute+5*time.Second).Err()
+			}
 			return count <= int64(limit), retryAfter
 		}
 	}
 
+	memKey := "burst:" + id
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	entry := l.mem[userID]
-	if entry.day != day {
-		entry = memCounter{day: day}
+	entry := l.mem[memKey]
+	if entry.bucket != bucket {
+		entry = memCounter{bucket: bucket}
 	}
 	entry.count++
-	l.mem[userID] = entry
+	l.mem[memKey] = entry
 	return entry.count <= limit, retryAfter
 }

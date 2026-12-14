@@ -48,8 +48,11 @@ export function SignInForm({ notice }: { notice: string }) {
     setError(null);
     setPending(true);
     try {
-      await api("/api/v1/auth/otp/verify", { method: "POST", body: { email, code } });
-      router.replace("/matches");
+      const res = await api<{ is_new_user?: boolean }>("/api/v1/auth/otp/verify", {
+        method: "POST",
+        body: { email, code },
+      });
+      router.replace(res?.is_new_user ? "/onboarding" : "/matches");
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not verify your code.");

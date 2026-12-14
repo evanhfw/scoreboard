@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -129,19 +130,55 @@ func (h *handler) copilot(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Sesi tidak valid atau sudah berakhir.")
 		return
 	}
+
+	// Tighter input cap for PUBLIC users so stack traces / code blocks cannot be pasted.
+	maxQueryLen := 240
+	dailyLimit := h.cfg.CopilotLimitPub
+	burstLimit := h.cfg.CopilotBurstPub
+	maxTokens := int64(h.cfg.CopilotMaxTokPub)
+	if user.IsVIP() {
+		maxQueryLen = 500
+		dailyLimit = h.cfg.CopilotLimitVIP
+		burstLimit = h.cfg.CopilotBurstVIP
+		maxTokens = int64(h.cfg.CopilotMaxTokVIP)
+	}
+	if len(req.Query) > maxQueryLen {
+		httpx.WriteError(w, http.StatusBadRequest, "query_too_long", fmt.Sprintf("Query maksimal %d karakter untuk akun kamu.", maxQueryLen))
+		return
+	}
 	if !h.svc.Available() {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "ai_unavailable", "Layanan AI sedang tidak tersedia.")
 		return
 	}
 
-	limit := h.cfg.CopilotLimitPub
-	if user.IsVIP() {
-		limit = h.cfg.CopilotLimitVIP
+	// 1. Per-user burst rate limit (per minute)
+	if allowed, retryAfter := h.limiter.AllowMinute(r.Context(), user.ID, burstLimit); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()))))
+		httpx.WriteError(w, http.StatusTooManyRequests, "rate_limited", "Terlalu banyak permintaan dalam 1 menit. Tunggu sebentar.")
+		return
 	}
-	allowed, retryAfter := h.limiter.Allow(r.Context(), user.ID, limit)
+
+	// 2. Per-user role daily limit
+	allowed, remaining, retryAfter := h.limiter.AllowDaily(r.Context(), "user", user.ID, dailyLimit)
 	if !allowed {
-		w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()))))
 		httpx.WriteError(w, http.StatusTooManyRequests, "rate_limited", "Kuota Copilot harian habis. Coba lagi besok.")
+		return
+	}
+
+	// 3. Per-IP daily limit (prevents multi-account OTP abuse)
+	if ip := clientIP(r, h.cfg.TrustProxy); ip != "" {
+		if okIP, _, retryIP := h.limiter.AllowDaily(r.Context(), "ip", ip, h.cfg.CopilotLimitIP); !okIP {
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryIP.Seconds()))))
+			httpx.WriteError(w, http.StatusTooManyRequests, "rate_limited", "Kuota Copilot harian untuk jaringan ini habis. Coba lagi besok.")
+			return
+		}
+	}
+
+	// 4. Global daily budget cap
+	if okGlobal, _, retryGlobal := h.limiter.AllowDaily(r.Context(), "global", "all", h.cfg.CopilotLimitGlobal); !okGlobal {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryGlobal.Seconds()))))
+		httpx.WriteError(w, http.StatusTooManyRequests, "rate_limited", "Kuota Copilot global hari ini sudah tercapai. Coba lagi besok.")
 		return
 	}
 
@@ -155,10 +192,23 @@ func (h *handler) copilot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
+	if dailyLimit > 0 {
+		w.Header().Set("X-RateLimit-Limit", strconv.Itoa(dailyLimit))
+		w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(remaining))
+	}
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	err := h.svc.StreamCopilot(r.Context(), req.MatchID, req.Query, func(token string) error {
+	// Zero-token pre-filter for obvious coding / jailbreak abuse.
+	if blocked, reason := checkCopilotQuery(req.Query); blocked {
+		h.logger().Info("ai_copilot_query_blocked", "user_id", user.ID, "reason", reason)
+		_ = writeSSE(w, "token", map[string]string{"token": copilotRefusalMessage})
+		_ = writeSSE(w, "done", struct{}{})
+		flusher.Flush()
+		return
+	}
+
+	err := h.svc.StreamCopilotWithLimit(r.Context(), req.MatchID, req.Query, maxTokens, func(token string) error {
 		if err := writeSSE(w, "token", map[string]string{"token": token}); err != nil {
 			return err
 		}
@@ -166,7 +216,10 @@ func (h *handler) copilot(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, ErrUnavailable) {
+		if errors.Is(err, errOutputBlocked) {
+			h.logger().Info("ai_copilot_output_blocked", "user_id", user.ID)
+			_ = writeSSE(w, "error", httpx.APIError{Error: "off_topic", Message: copilotRefusalMessage})
+		} else if errors.Is(err, ErrUnavailable) {
 			_ = writeSSE(w, "error", httpx.APIError{Error: "ai_unavailable", Message: "Layanan AI sedang tidak tersedia."})
 		} else {
 			h.logger().Warn("ai_copilot_stream_failed", "err", err)
@@ -177,6 +230,22 @@ func (h *handler) copilot(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = writeSSE(w, "done", struct{}{})
 	flusher.Flush()
+}
+
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			parts := strings.Split(xff, ",")
+			if last := strings.TrimSpace(parts[len(parts)-1]); last != "" {
+				return last
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
 }
 
 func writeSSE(w http.ResponseWriter, event string, data any) error {

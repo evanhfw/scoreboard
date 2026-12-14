@@ -33,14 +33,19 @@ test.beforeEach(async ({ page }) => {
 
 test("fixture preferences survive reload and finished scores can be hidden", async ({ page }) => {
   await page.goto("/matches");
-  const rows = page.locator("section").filter({ has: page.getByLabel("Prioritise eng.1") });
+  const rows = page.locator("section").filter({ has: page.getByLabel("Unfollow Premier League") });
   await rows.getByRole("button", { name: "Pin match" }).first().click();
-  const compact = page.getByRole("button", { name: "Compact fixtures" });
-  await compact.click();
+  const settings = page.getByRole("button", { name: "Account and settings" });
+  await settings.click();
+  const compact = page.getByRole("checkbox", { name: "Compact fixtures" });
+  await compact.check();
   await page.reload();
-  await expect(compact).toHaveAttribute("aria-pressed", "true");
+  await settings.click();
+  await expect(compact).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(rows.getByLabel("Unpin")).toHaveCount(1);
-  await page.keyboard.press("s");
+  await page.getByRole("button", { name: "Spoiler-Free" }).press("s");
   await expect(rows.getByLabel("Score hidden")).toHaveCount(1);
   await page.getByRole("button", { name: "Pinned 1" }).click();
   await expect(rows.getByLabel("Match options")).toHaveCount(1);
@@ -89,4 +94,24 @@ test("wall follows a live goal and restores the selected layout after focus", as
   await expect(tiles).toContainText("Goal · Score updated");
   await page.keyboard.press("Escape");
   await expect(tiles).toHaveCount(2);
+});
+
+test("upcoming match offers Google Calendar and ICS", async ({ page }) => {
+  await page.route("**/api/v1/matches/future", (route) => route.fulfill({
+    json: { match: {
+      id: "future", status: "UPCOMING", league_id: "eng.1",
+      kickoff_at: "2030-01-02T01:30:00+07:00", stadium: "A & B",
+      home_team: { name: "Arsenal" }, away_team: { name: "Liverpool" },
+    }, events: [], meetings: [] },
+  }));
+  await page.goto("/matches/future");
+  await page.getByRole("button", { name: "Add to calendar" }).click();
+  const google = page.getByRole("link", { name: "Google Calendar" });
+  const url = new URL((await google.getAttribute("href"))!);
+  expect(url.origin).toBe("https://calendar.google.com");
+  expect(url.searchParams.get("text")).toBe("Arsenal vs Liverpool");
+  expect(url.searchParams.get("dates")).toBe("20300101T183000Z/20300101T203000Z");
+  expect(url.searchParams.get("location")).toBe("A & B");
+  expect(url.searchParams.get("details")).toContain(page.url());
+  await expect(page.getByText("Download .ics")).toHaveAttribute("href", "/api/v1/matches/future/ics");
 });

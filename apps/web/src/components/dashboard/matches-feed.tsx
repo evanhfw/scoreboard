@@ -2,13 +2,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  CalendarDays,
+  Check,
   ChevronDown,
   ChevronRight,
-  List,
-  Rows3,
+  Plus,
   CalendarX,
-  Star,
   LayoutGrid,
 } from "lucide-react";
 import { useUI } from "@/stores/ui";
@@ -16,9 +14,10 @@ import type { Match } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFavorites, useMatches, useMe, usePinResults } from "./queries";
+import { useFavorites, useMatches, useMe, usePinResults, useToggleLeague } from "./queries";
 import { MatchRow, Score } from "./match-row";
 import { FollowTeams } from "./personal";
+import { DatePickerPopover } from "./date-picker";
 import { dateStrip, localDateKey, teamShort } from "./format";
 import { QueryError, EmptyBox } from "./bits";
 import { competitions, toggleItem, usePreferences } from "./preferences";
@@ -87,6 +86,7 @@ export function MatchesFeed() {
   const spoiler = useUI((s) => s.spoilerFree);
   const pinned = usePinResults(pins);
   const settings = usePreferences();
+  const toggleLeague = useToggleLeague();
   const source = filter === "Live" ? live : fixtures;
   const fallback = useSnapshot(
     zone + ":" + current + (filter === "Live" ? ":live" : ""),
@@ -96,8 +96,9 @@ export function MatchesFeed() {
   const unavailable = source.isError || source.isPaused;
   const saved = unavailable && !source.data ? fallback : undefined;
   const all = source.data ?? saved?.data ?? [];
-  const followed = (m: Match) =>
+  const followedTeam = (m: Match) =>
     !!favourites.data?.some((id) => id === m.home_team_id || id === m.away_team_id);
+  const followed = (m: Match) => followedTeam(m) || settings.leagues.includes(m.league_id);
   const pinnedOnly = filter === "Pinned";
   const rows = pinnedOnly
     ? pinned.flatMap((p) => (p.data ? [p.data.match] : []))
@@ -190,47 +191,28 @@ export function MatchesFeed() {
               </button>
             ))}
           </div>
-          <label className="tool relative overflow-hidden">
-            <CalendarDays />
-            <input
-              type="date"
-              aria-label="Pick fixture date"
-              value={current}
-              onChange={(e) => {
-                setDate(e.target.value);
-                if (!showDate) choose("All");
-              }}
-              onClick={(e) => e.currentTarget.showPicker?.()}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            />
-          </label>
+          <DatePickerPopover
+            value={current}
+            today={today}
+            highlightCustom={Boolean(current && showDate && !dates.some((d) => d.key === current))}
+            onSelect={(key) => {
+              setDate(key === today ? "" : key);
+              if (!showDate) choose("All");
+            }}
+          />
         </div>
-        {current && showDate && !dates.some((d) => d.key === current) && (
-          <p className="text-sm text-live">{current}</p>
-        )}
-        <div className="flex items-center gap-1">
-          <div className="no-scrollbar flex flex-1 gap-1 overflow-x-auto">
-            {filters.map((f) => (
-              <button
-                key={f}
-                aria-pressed={f === filter}
-                className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-elevated aria-pressed:bg-live aria-pressed:text-primary-foreground sm:text-sm"
-                onClick={() => choose(f)}
-              >
-                {f}
-                {f === "Live" && live.data ? " " + liveRows.length : f === "Pinned" ? " " + pins.length : ""}
-              </button>
-            ))}
-          </div>
-          <button
-            className="tool"
-            aria-label="Compact fixtures"
-            title={settings.compact ? "Use comfortable rows" : "Use compact rows"}
-            aria-pressed={settings.compact}
-            onClick={() => settings.change({ compact: !settings.compact })}
-          >
-            {settings.compact ? <Rows3 /> : <List />}
-          </button>
+        <div className="no-scrollbar flex gap-1 overflow-x-auto">
+          {filters.map((f) => (
+            <button
+              key={f}
+              aria-pressed={f === filter}
+              className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-elevated aria-pressed:bg-live aria-pressed:text-primary-foreground sm:text-sm"
+              onClick={() => choose(f)}
+            >
+              {f}
+              {f === "Live" && live.data ? " " + liveRows.length : f === "Pinned" ? " " + pins.length : ""}
+            </button>
+          ))}
         </div>
       </div>
       {filter === "All" && current === today && liveRows.length > 0 && (
@@ -269,8 +251,8 @@ export function MatchesFeed() {
         <EmptyBox
           icon={<CalendarX />}
           title={
-            filter === "Following" && !favourites.data?.length
-              ? "Follow your first team"
+            filter === "Following" && !favourites.data?.length && !settings.leagues.length
+              ? "Follow your first league or team"
               : pinnedOnly
                 ? "No pinned matches"
                 : filter === "Live"
@@ -283,27 +265,32 @@ export function MatchesFeed() {
             pinnedOnly
               ? "Pin a fixture to bring it here and into Live Wall."
               : filter === "Following"
-                ? "Follow a team to see their fixtures here."
+                ? "Follow leagues or teams to personalise this feed, or switch to All competitions."
                 : "Choose another day or view the full schedule."
           }
           action={
             <button
               className="tool"
               onClick={() => {
-                setDate("");
-                choose("All");
+                if (filter === "Following") choose("All");
+                else {
+                  setDate("");
+                  choose("All");
+                }
               }}
             >
-              Today’s fixtures
+              {filter === "Following" ? "Show all competitions" : "Today’s fixtures"}
             </button>
           }
         />
       ) : (
         groupFixtures(rows, settings.leagues).map(([id, group]) => {
           const closed = settings.collapsed.includes(id);
+          const leagueName = group[0].league?.name || competitions.find((l) => l.id === id)?.label || id;
+          const isFollowingLeague = settings.leagues.includes(id);
           return (
             <section key={id} className="overflow-hidden rounded-2xl border bg-card">
-              <div className="flex items-center justify-between gap-1 border-b bg-elevated/55 px-2 py-2 sm:px-4">
+              <div className="flex items-center justify-between gap-2 border-b bg-elevated/55 px-2 py-2 sm:px-4">
                 <button
                   className="flex min-w-0 items-center gap-2 py-1.5 text-sm font-semibold"
                   aria-expanded={!closed}
@@ -315,16 +302,23 @@ export function MatchesFeed() {
                   ) : (
                     <span>{group[0].league?.flag || competitions.find((l) => l.id === id)?.flag}</span>
                   )}
-                  <span className="truncate">{group[0].league?.name || id}</span>
+                  <span className="truncate">{leagueName}</span>
                   <span className="text-xs text-muted-foreground">{group.length}</span>
                 </button>
                 <button
-                  aria-label={"Prioritise " + id}
-                  aria-pressed={settings.leagues.includes(id)}
-                  className="mr-auto p-2 text-muted-foreground aria-pressed:text-live"
-                  onClick={() => settings.change({ leagues: toggleItem(settings.leagues, id) })}
+                  type="button"
+                  aria-label={(isFollowingLeague ? "Unfollow " : "Follow ") + leagueName}
+                  aria-pressed={isFollowingLeague}
+                  className={cn(
+                    "mr-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                    isFollowingLeague
+                      ? "border-live/30 bg-live/10 text-live hover:bg-live/20"
+                      : "border-border/80 bg-background/60 text-muted-foreground hover:bg-elevated hover:text-foreground",
+                  )}
+                  onClick={() => toggleLeague(id, leagueName)}
                 >
-                  <Star size={14} fill={settings.leagues.includes(id) ? "currentColor" : "none"} />
+                  {isFollowingLeague ? <Check size={12} /> : <Plus size={12} />}
+                  <span className="hidden sm:inline">{isFollowingLeague ? "Following" : "Follow"}</span>
                 </button>
                 <Link
                   href={"/leagues/" + encodeURIComponent(id)}

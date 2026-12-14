@@ -1,13 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, Star } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, isDemoMode } from "@/lib/api";
+import { computeLocalRecommendations } from "@/lib/team-recommendations";
+import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { useFavorites, useMe, useSearch, useTeam } from "./queries";
+import {
+  useFavorites,
+  useMe,
+  useSearch,
+  useTeam,
+  useTeamRecommendations,
+  useToggleLeague,
+} from "./queries";
 import { competitions, toggleItem, usePreferences } from "./preferences";
 import { TeamLogo } from "./bits";
 
@@ -29,6 +38,7 @@ export function FollowTeams({ label = "Follow team" }: { label?: string }) {
   const [text, setText] = useState("");
   const user = useMe();
   const favorites = useFavorites();
+  const { leagues } = usePreferences();
   const search = useSearch(open && text.trim().length >= 2 ? text : "", 12);
   const teams = search.data?.filter((r) => r.type === "team") ?? [];
   const client = useQueryClient();
@@ -42,6 +52,13 @@ export function FollowTeams({ label = "Follow team" }: { label?: string }) {
     onError: () => toast.error("Could not save your teams. Try again."),
   });
   const ids = favorites.data ?? [];
+  const remoteRecs = useTeamRecommendations(ids, leagues, open && Boolean(user.data));
+  const suggestions = useMemo(() => {
+    const local = isDemoMode ? computeLocalRecommendations(ids, leagues, undefined, 5) : [];
+    const merged = remoteRecs.data?.length ? remoteRecs.data : local;
+    return merged.filter((r) => !ids.includes(r.team_id)).slice(0, 5);
+  }, [ids, leagues, remoteRecs.data]);
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <button
@@ -63,51 +80,94 @@ export function FollowTeams({ label = "Follow team" }: { label?: string }) {
         ) : favorites.isError ? (
           <button onClick={() => favorites.refetch()}>Unable to load teams. Retry</button>
         ) : (
-          <>
+          <div className="space-y-4">
             <input
               aria-label="Find a team"
-              className="w-full rounded-xl border bg-background p-3"
+              className="w-full rounded-xl border bg-background p-3 text-sm"
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Find a team…"
             />
             {text.trim().length >= 2 &&
-              (search.isError
-                ? "Search unavailable"
-                : search.isPending
-                  ? "Searching…"
-                  : !teams.length
-                    ? "No teams found"
-                    : teams.map((t) => (
-                        <button
-                          key={t.id}
-                          disabled={!favorites.isSuccess || save.isPending}
-                          className="flex justify-between rounded-lg p-2 hover:bg-muted"
-                          aria-pressed={ids.includes(t.id)}
-                          onClick={() => save.mutate(toggleItem(ids, t.id))}
-                        >
-                          {t.label}
-                          {ids.includes(t.id) ? (
-                            <Check size={18} className="text-live" />
-                          ) : (
-                            <Plus size={18} />
-                          )}
-                        </button>
-                      )))}
-            {!text &&
-              ids.map((id) => (
-                <div className="flex items-center justify-between" key={id}>
-                  <TeamLink id={id} />
-                  <button
-                    disabled={save.isPending}
-                    onClick={() => save.mutate(toggleItem(ids, id))}
-                    className="text-xs text-muted-foreground"
-                  >
-                    Unfollow
-                  </button>
+              (search.isError ? (
+                <p className="text-xs text-muted-foreground">Search unavailable</p>
+              ) : search.isPending ? (
+                <p className="text-xs text-muted-foreground">Searching…</p>
+              ) : !teams.length ? (
+                <p className="text-xs text-muted-foreground">No teams found</p>
+              ) : (
+                <div className="space-y-1">
+                  {teams.map((t) => (
+                    <button
+                      key={t.id}
+                      disabled={!favorites.isSuccess || save.isPending}
+                      className="flex w-full items-center justify-between rounded-lg p-2 text-left text-sm hover:bg-muted"
+                      aria-pressed={ids.includes(t.id)}
+                      onClick={() => save.mutate(toggleItem(ids, t.id))}
+                    >
+                      <span>{t.label}</span>
+                      {ids.includes(t.id) ? (
+                        <Check size={18} className="text-live" />
+                      ) : (
+                        <Plus size={18} />
+                      )}
+                    </button>
+                  ))}
                 </div>
               ))}
-          </>
+            {!text && ids.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Following
+                </p>
+                {ids.map((id) => (
+                  <div className="flex items-center justify-between" key={id}>
+                    <TeamLink id={id} />
+                    <button
+                      disabled={save.isPending}
+                      onClick={() => save.mutate(toggleItem(ids, id))}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Unfollow
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!text && suggestions.length > 0 && (
+              <div className="space-y-2 border-t pt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Suggested rivals &amp; clubs
+                </p>
+                <div className="space-y-1.5">
+                  {suggestions.map((rec) => (
+                    <button
+                      key={rec.team_id}
+                      type="button"
+                      disabled={!favorites.isSuccess || save.isPending}
+                      onClick={() => save.mutate(toggleItem(ids, rec.team_id))}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/70 bg-elevated/40 px-3 py-2 text-left transition-colors hover:border-live/40 hover:bg-elevated"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {rec.logo_url ? (
+                          <img src={rec.logo_url} alt="" className="size-6 shrink-0 object-contain" />
+                        ) : (
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-card text-[10px] font-bold">
+                            {rec.short_name}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{rec.name}</p>
+                          <p className="truncate text-[11px] text-live/90">{rec.reason}</p>
+                        </div>
+                      </div>
+                      <Plus size={16} className="shrink-0 text-muted-foreground" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </DialogContent>
     </Dialog>
@@ -116,7 +176,12 @@ export function FollowTeams({ label = "Follow team" }: { label?: string }) {
 
 export function PersonalNav() {
   const favorites = useFavorites();
-  const { leagues, change } = usePreferences();
+  const { leagues } = usePreferences();
+  const toggleLeague = useToggleLeague();
+
+  const followedLeagues = competitions.filter((c) => leagues.includes(c.id));
+  const otherLeagues = competitions.filter((c) => !leagues.includes(c.id));
+
   return (
     <div className="space-y-6 border-t pt-5">
       <section>
@@ -126,29 +191,65 @@ export function PersonalNav() {
         ))}
         <FollowTeams />
       </section>
-      <section>
-        <h3 className="eyebrow mb-2 px-2">Competitions</h3>
-        {[...competitions]
-          .sort((a, b) => Number(leagues.includes(b.id)) - Number(leagues.includes(a.id)))
-          .map((l) => (
-            <div key={l.id} className="flex items-center rounded-lg hover:bg-elevated">
-              <Link
-                className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2 text-sm"
-                href={"/leagues/" + l.id}
-              >
-                <span>{l.flag}</span>
-                <span className="truncate">{l.label}</span>
-              </Link>
-              <button
-                aria-label={"Favourite " + l.label}
-                aria-pressed={leagues.includes(l.id)}
-                className="p-2 text-muted-foreground aria-pressed:text-live"
-                onClick={() => change({ leagues: toggleItem(leagues, l.id) })}
-              >
-                <Star size={14} fill={leagues.includes(l.id) ? "currentColor" : "none"} />
-              </button>
-            </div>
-          ))}
+      <section className="space-y-3">
+        <div>
+          <h3 className="eyebrow mb-2 px-2">Following leagues</h3>
+          {followedLeagues.length === 0 ? (
+            <p className="px-2 text-xs text-muted-foreground">No leagues followed yet.</p>
+          ) : (
+            followedLeagues.map((l) => (
+              <div key={l.id} className="group flex items-center rounded-lg hover:bg-elevated">
+                <Link
+                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2 text-sm"
+                  href={"/leagues/" + l.id}
+                >
+                  <span>{l.flag}</span>
+                  <span className="truncate">{l.label}</span>
+                </Link>
+                <button
+                  type="button"
+                  title={"Unfollow " + l.label}
+                  aria-label={"Unfollow " + l.label}
+                  aria-pressed={true}
+                  className="mr-1 rounded-md p-1.5 text-live hover:bg-live/15"
+                  onClick={() => toggleLeague(l.id, l.label)}
+                >
+                  <Check size={14} />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+        {otherLeagues.length > 0 && (
+          <div>
+            <h4 className="mb-1.5 px-2 text-[11px] font-medium text-muted-foreground/80">
+              More competitions
+            </h4>
+            {otherLeagues.map((l) => (
+              <div key={l.id} className="flex items-center rounded-lg hover:bg-elevated">
+                <Link
+                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2 text-sm text-muted-foreground hover:text-foreground"
+                  href={"/leagues/" + l.id}
+                >
+                  <span>{l.flag}</span>
+                  <span className="truncate">{l.label}</span>
+                </Link>
+                <button
+                  type="button"
+                  title={"Follow " + l.label}
+                  aria-label={"Follow " + l.label}
+                  aria-pressed={false}
+                  className={cn(
+                    "mr-1 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-live/15 hover:text-live",
+                  )}
+                  onClick={() => toggleLeague(l.id, l.label)}
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

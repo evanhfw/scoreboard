@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 
@@ -17,8 +18,9 @@ var ErrUnavailable = errors.New("ai_unavailable")
 
 // Client is a thin wrapper over the OpenAI-compatible chat completions API.
 type Client struct {
-	api   openai.Client
-	model string
+	api        openai.Client
+	model      string
+	openCodeGo bool
 }
 
 // NewClient builds a client for the configured OpenAI-compatible endpoint.
@@ -34,7 +36,20 @@ func NewClient(cfg config.Config) *Client {
 			option.WithAPIKey(cfg.LLMAPIKey),
 			option.WithRequestTimeout(cfg.LLMTimeout),
 		),
-		model: cfg.LLMModel,
+		model:      cfg.LLMModel,
+		openCodeGo: strings.TrimRight(cfg.LLMBaseURL, "/") == "https://opencode.ai/inference/go/openai/v1",
+	}
+}
+
+// Each summary or single-turn Copilot request starts a separate conversation.
+// Build options once per call so SDK retries keep the same session.
+func (c *Client) conversationOptions() []option.RequestOption {
+	if !c.openCodeGo {
+		return nil
+	}
+	return []option.RequestOption{
+		option.WithHeader("User-Agent", "Scoreboard/1.0 (football analytics)"),
+		option.WithHeader("x-opencode-session", "ses_"+uuid.NewString()),
 	}
 }
 
@@ -49,7 +64,7 @@ func (c *Client) Complete(ctx context.Context, system, user string) (string, err
 			openai.SystemMessage(system),
 			openai.UserMessage(user),
 		},
-	})
+	}, c.conversationOptions()...)
 	if err != nil {
 		return "", err
 	}
@@ -79,7 +94,7 @@ func (c *Client) StreamWithLimit(ctx context.Context, system, user string, maxTo
 	if maxTokens > 0 {
 		params.MaxCompletionTokens = openai.Int(maxTokens)
 	}
-	stream := c.api.Chat.Completions.NewStreaming(ctx, params)
+	stream := c.api.Chat.Completions.NewStreaming(ctx, params, c.conversationOptions()...)
 	defer func() { _ = stream.Close() }()
 	for stream.Next() {
 		chunk := stream.Current()

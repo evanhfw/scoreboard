@@ -1,10 +1,10 @@
-# Football Live Scores and Match Briefings
+# Scoreboard
 
-Follow live football scores, league standings, and match analytics in one dashboard. Kickoff times use Western Indonesian Time (WIB), and spoiler-free mode lets you reveal results when you're ready.
+Scoreboard is a live football dashboard for fixtures, scores, standings, and match briefings. Kickoff times follow your device’s time zone, and spoiler-free mode lets you reveal results when you’re ready.
 
-- Follow live matches and get score updates through server-sent events.
-- See broadcast information for supported leagues.
-- Enable AI match briefings with an OpenAI-compatible endpoint or VIP WhatsApp alerts with WAHA.
+- Follow teams and see live score changes, lineups, and match stats.
+- Find broadcast information for supported leagues.
+- Configure an OpenAI-compatible endpoint for AI match briefings and WAHA for VIP WhatsApp alerts.
 
 ## Run locally
 

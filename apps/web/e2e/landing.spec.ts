@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("match replay can be paused and resumed", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/Rondo/);
+  await expect(page).toHaveTitle(/Scoreboard/);
   await page.getByRole("button", { name: "Pause replay" }).click();
   await page.getByRole("button", { name: "Play replay" }).click();
   await expect(page.getByRole("button", { name: "Pause replay" })).toBeVisible();
@@ -22,7 +22,7 @@ test("mobile demo works with reduced motion", async ({ page }) => {
   await expect(page.getByText("Arsenal win at home")).toBeVisible();
   await page.getByRole("button", { name: /Which side created/ }).click();
   await expect(page.getByText(/Arsenal recorded 13/)).toBeVisible();
-  await page.getByText("Is Rondo free?").click();
+  await page.getByText("Is Scoreboard free?").click();
   await expect(page.getByText(/You can create an account for free/)).toBeVisible();
 });
 

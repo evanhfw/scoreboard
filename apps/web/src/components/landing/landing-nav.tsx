@@ -19,8 +19,8 @@ export function LandingNav() {
     <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="group flex items-center gap-2.5">
-          <img src="/icons/rondo.svg" alt="" width="34" height="34" />
-          <span className="text-xl font-extrabold tracking-[-.055em]">Rondo</span>
+          <img src="/icons/scoreboard.svg" alt="" width="34" height="34" />
+          <span className="text-xl font-extrabold tracking-[-.055em]">Scoreboard</span>
         </Link>
 
         <nav aria-label="Main navigation" className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">

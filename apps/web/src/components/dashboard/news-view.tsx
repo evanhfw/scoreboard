@@ -13,7 +13,7 @@ const ITEMS = [
     id: "n1",
     category: "Match Report",
     tag: "AI Digest",
-    source: "Rondo Editorial",
+    source: "Scoreboard Editorial",
     time: "12 min ago",
     title: "How Arsenal found space against Liverpool",
     summary: "Short passes drew Liverpool inside, giving Saka room to cut in from the right and restore Arsenal’s lead.",
@@ -24,7 +24,7 @@ const ITEMS = [
     id: "n2",
     category: "Preview",
     tag: "Match Preview",
-    source: "Rondo Analytics",
+    source: "Scoreboard Analytics",
     time: "38 min ago",
     title: "A midfield battle at Stamford Bridge",
     summary: "Chelsea and Spurs both press high. Watch how quickly each side moves the ball after winning it back.",
@@ -35,7 +35,7 @@ const ITEMS = [
     id: "n3",
     category: "Injury Update",
     tag: "Squad",
-    source: "Rondo Newsroom",
+    source: "Scoreboard Newsroom",
     time: "1 hr ago",
     title: "Two wingers return to full training",
     summary: "Both wide players completed the final session and could be available for selection.",
@@ -46,7 +46,7 @@ const ITEMS = [
     id: "n4",
     category: "Transfer Rumor",
     tag: "Rumor",
-    source: "Rondo Newsroom",
+    source: "Scoreboard Newsroom",
     time: "2 hr ago",
     title: "Scouts track a young midfielder",
     summary: "Scouts are assessing how the midfielder progresses the ball and competes in the air.",
@@ -57,7 +57,7 @@ const ITEMS = [
     id: "n5",
     category: "Match Report",
     tag: "AI Digest",
-    source: "Rondo Editorial",
+    source: "Scoreboard Editorial",
     time: "3 hr ago",
     title: "How a high line protected a clean sheet",
     summary: "The full-backs moved in step with the centre-backs to catch runners offside.",
@@ -68,7 +68,7 @@ const ITEMS = [
     id: "n6",
     category: "Preview",
     tag: "FDR",
-    source: "Rondo Analytics",
+    source: "Scoreboard Analytics",
     time: "4 hr ago",
     title: "Three top-four opponents in five matches",
     summary: "A busy run of fixtures could force the manager to rotate the starting eleven.",
@@ -89,7 +89,7 @@ export function NewsView() {
         </h1>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Sample stories and analysis from the
-          Rondo newsroom.
+          Scoreboard newsroom.
         </p>
       </div>
 

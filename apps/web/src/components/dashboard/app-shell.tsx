@@ -149,8 +149,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             href="/matches"
             className="mr-auto flex items-center gap-2 text-xl font-extrabold tracking-[-.05em] lg:mr-0 lg:w-52"
           >
-            <img src="/icons/rondo.svg" width="32" height="32" alt="" />
-            Rondo
+            <img src="/icons/scoreboard.svg" width="32" height="32" alt="" />
+            Scoreboard
             {process.env.NEXT_PUBLIC_DEMO_MODE === "1" && (
               <span className="rounded-md bg-amber-400/10 px-2 py-1 text-xs tracking-normal text-amber-300">
                 Demo

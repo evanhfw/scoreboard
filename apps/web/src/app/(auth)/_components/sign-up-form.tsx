@@ -104,7 +104,7 @@ export function SignUpForm() {
   return (
     <div className="space-y-5 rounded-3xl border border-line bg-surface p-6">
       <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-white">Join Rondo</h1>
+        <h1 className="text-xl font-extrabold tracking-tight text-white">Join Scoreboard</h1>
         <p className="mt-1 text-xs text-muted-foreground">Create a free account to follow your teams.</p>
       </div>
 

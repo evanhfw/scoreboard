@@ -29,7 +29,7 @@ export function PreviewSection() {
         </div>
         <div aria-live="polite" className={`${styles.answer} min-h-72 rounded-3xl border border-ai/20 bg-surface p-6 sm:p-9`}>
           <div key={question}>
-            <p className="mb-6 flex items-center gap-2 text-sm font-semibold text-ai"><Sparkles size={17} /> Rondo AI · Arsenal vs Liverpool · 68′</p>
+            <p className="mb-6 flex items-center gap-2 text-sm font-semibold text-ai"><Sparkles size={17} /> Scoreboard AI · Arsenal vs Liverpool · 68′</p>
             <h3 className="mb-3 text-lg font-bold">{question}</h3>
             <p className="leading-relaxed text-muted-foreground">{answer}</p>
           </div>

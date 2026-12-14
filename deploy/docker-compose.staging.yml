@@ -1,0 +1,8 @@
+name: pitchpulse-staging
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:18081:8080"
+  web:
+    ports: !override
+      - "127.0.0.1:8454:3000"

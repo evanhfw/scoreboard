@@ -54,7 +54,7 @@ The [CI workflow](.github/workflows/ci.yml) also runs PostgreSQL integration tes
 
 ## Deployment
 
-The [release workflow](.github/workflows/release.yml) publishes web and API images to GitHub Container Registry. The production deploy job runs on a GitHub-hosted runner, connects over Tailscale, and tells the deployment host to pull both images for the same commit. The host runs the prebuilt images with Docker Compose.
+The [release workflow](.github/workflows/release.yml) publishes web and API images to GitHub Container Registry. Pushes to main deploy to staging. Run the release workflow manually with the tested staging SHA to promote to production. The deploy job runs on a GitHub-hosted runner, connects over Tailscale, and tells the deployment host to deploy both images for the same commit. The host runs the prebuilt images with Docker Compose.
 
 See the [production runbook](deploy/README.md) for host configuration and database upgrades, or the [Caddy guide](deploy/vps/README.md) for a VPS with an existing reverse proxy.
 

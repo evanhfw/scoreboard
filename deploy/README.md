@@ -1,10 +1,31 @@
-# Scoreboard production deployment
+# Scoreboard deployment
 
 The [release workflow](../.github/workflows/release.yml) publishes the API
 and web images to GitHub Container Registry. On pushes to `main`, a
 GitHub-hosted runner joins the tailnet using OIDC and connects to the
-deployment host over SSH. The host pulls both images for the same commit,
-starts the Compose stack, and checks the API and web endpoints.
+deployment host over SSH. The host pulls both images into staging, starts
+the stack, and checks the API and web endpoints. Tags only publish images.
+
+## Staging and promotion on the Jakarta VPS
+
+Use separate root-owned trees under /opt/pitchpulse-staging and /opt/pitchpulse.
+Each needs deploy/docker-compose.yml, deploy/docker-compose.sumo.yml,
+deploy/.env, db/schema.sql and config/broadcasts.json. Also install
+deploy/docker-compose.staging.yml in the staging tree. Generate separate
+database passwords and session secrets. Configure staging APP_URL as
+https://scoreboard-staging.evanhfw.my.id and leave outbound credentials empty
+until test accounts are available. Use the staging Caddy snippet with
+STAGING_PASSWORD_HASH replaced by the output of caddy hash-password.
+Staging uses loopback ports 8454 and 18081, production uses 8453 and 18080.
+
+After testing staging, run Actions → release → Run workflow on main with
+production_sha set to the complete staged commit SHA. The host checks the
+last successful staging tag and both running image IDs before using local
+images. A newer staging deployment supersedes the previous candidate.
+Both jobs share the existing scoreboard-production SSH and OIDC identity.
+The manual trigger controls timing. Anyone able to dispatch this workflow
+on main can promote the staged version. Install both host scripts together
+before merging the workflow. Legacy pushes will also go to staging.
 
 PostgreSQL and Redis keep their data in the `pitchpulse-prod_*` named
 volumes. Install the Compose, schema, and broadcasts files in

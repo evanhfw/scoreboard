@@ -1,7 +1,9 @@
 package users
 
 import (
+	"cmp"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -218,14 +220,9 @@ func rankTeamRecommendations(
 	for _, rec := range scored {
 		out = append(out, rec)
 	}
-	// Deterministic sort by Score DESC, Name ASC.
-	for i := 0; i < len(out); i++ {
-		for j := i + 1; j < len(out); j++ {
-			if out[j].Score > out[i].Score || (out[j].Score == out[i].Score && out[j].Name < out[i].Name) {
-				out[i], out[j] = out[j], out[i]
-			}
-		}
-	}
+	slices.SortFunc(out, func(a, b TeamRecommendation) int {
+		return cmp.Or(cmp.Compare(b.Score, a.Score), strings.Compare(a.Name, b.Name), strings.Compare(a.TeamID, b.TeamID))
+	})
 	if len(out) > limit {
 		out = out[:limit]
 	}

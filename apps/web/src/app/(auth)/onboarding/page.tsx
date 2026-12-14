@@ -4,12 +4,13 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Loader2, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, isDemoMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { competitions, toggleItem, usePreferences } from "@/components/dashboard/preferences";
-import { useSearch, useTeamRecommendations } from "@/components/dashboard/queries";
+import { useFavorites, useSearch, useTeamRecommendations } from "@/components/dashboard/queries";
 import {
   computeLocalRecommendations,
   POPULAR_TEAMS,
@@ -18,6 +19,8 @@ import {
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const client = useQueryClient();
+  const favorites = useFavorites();
   const { leagues: savedLeagues, change } = usePreferences();
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedLeagues, setSelectedLeagues] = useState<string[]>(
@@ -30,15 +33,19 @@ export default function OnboardingPage() {
   const search = useSearch(step === 2 && query.trim().length >= 2 ? query : "", 10);
   const remoteRecs = useTeamRecommendations(selectedTeams, selectedLeagues, step === 2);
 
+  const initialTeams = useTeamRecommendations([], selectedLeagues, step === 2 && !isDemoMode);
   const visiblePopularTeams = useMemo(() => {
+    if (!isDemoMode) {
+      return (initialTeams.data ?? []).map((team) => ({ ...team, id: team.team_id }));
+    }
     if (selectedLeagues.length === 0) return POPULAR_TEAMS;
     const inChosen = POPULAR_TEAMS.filter((t) => selectedLeagues.includes(t.league_id));
     return inChosen.length > 0 ? inChosen : POPULAR_TEAMS;
-  }, [selectedLeagues]);
+  }, [selectedLeagues, initialTeams.data]);
 
   const recommendations = useMemo(() => {
     if (selectedTeams.length === 0) return [];
-    const local = computeLocalRecommendations(selectedTeams, selectedLeagues, POPULAR_TEAMS, 6);
+    const local = isDemoMode ? computeLocalRecommendations(selectedTeams, selectedLeagues, POPULAR_TEAMS, 6) : [];
     const source = remoteRecs.data?.length ? remoteRecs.data : local;
     return source.filter((r) => !selectedTeams.includes(r.team_id)).slice(0, 6);
   }, [selectedTeams, selectedLeagues, remoteRecs.data]);
@@ -70,18 +77,28 @@ export default function OnboardingPage() {
     if (saving) return;
     setSaving(true);
     const leaguesToSave = selectedLeagues.length > 0 ? selectedLeagues : competitions.map((c) => c.id);
-    const teamsToSave = skipTeams ? [] : selectedTeams;
     try {
+      if (!skipTeams && selectedTeams.length > 0) {
+        const existing = await favorites.refetch({ throwOnError: true });
+        const teamIds = [...new Set([...(existing.data ?? []), ...selectedTeams])];
+        const saved = await api<{ team_ids: string[] }>("/api/v1/me/favorites", {
+          method: "PUT",
+          body: { team_ids: teamIds },
+        });
+        client.setQueryData(["favorites"], saved.team_ids);
+        if (teamIds.some((id) => !saved.team_ids.includes(id))) {
+          toast.error("Some teams are unavailable. Check your selection and retry.");
+          return;
+        }
+      }
+      await api("/api/v1/me/leagues", { method: "PUT", body: { league_ids: leaguesToSave } });
+      client.setQueryData(["followed-leagues"], leaguesToSave);
       change({ leagues: leaguesToSave });
-      await Promise.allSettled([
-        api("/api/v1/me/leagues", { method: "PUT", body: { league_ids: leaguesToSave } }),
-        teamsToSave.length > 0
-          ? api("/api/v1/me/favorites", { method: "PUT", body: { team_ids: teamsToSave } })
-          : Promise.resolve(),
-      ]);
       toast.success("Feed personalised");
       router.replace("/matches");
       router.refresh();
+    } catch {
+      toast.error("Could not save your preferences. Please try again.");
     } finally {
       setSaving(false);
     }

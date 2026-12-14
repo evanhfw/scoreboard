@@ -20,7 +20,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, isDemoMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useUI } from "@/stores/ui";
 import { CommandBar } from "./command-bar";
@@ -156,7 +156,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <img src="/icons/scoreboard.svg" width="32" height="32" alt="" />
             Scoreboard
-            {process.env.NEXT_PUBLIC_DEMO_MODE === "1" && (
+            {isDemoMode && (
               <span className="rounded-md bg-amber-400/10 px-2 py-1 text-xs tracking-normal text-amber-300">
                 Demo
               </span>
@@ -266,7 +266,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </label>
           ))}
           <Link
-            href="/onboarding"
+            href={user ? "/onboarding" : "/signin"}
             onClick={() => setMenu(false)}
             className="inline-flex items-center gap-2 text-sm font-medium text-live hover:underline"
           >

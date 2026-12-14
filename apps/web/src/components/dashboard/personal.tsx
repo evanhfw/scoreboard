@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, Plus } from "lucide-react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, isDemoMode } from "@/lib/api";
 import { computeLocalRecommendations } from "@/lib/team-recommendations";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -54,7 +54,7 @@ export function FollowTeams({ label = "Follow team" }: { label?: string }) {
   const ids = favorites.data ?? [];
   const remoteRecs = useTeamRecommendations(ids, leagues, open && Boolean(user.data));
   const suggestions = useMemo(() => {
-    const local = computeLocalRecommendations(ids, leagues, undefined, 5);
+    const local = isDemoMode ? computeLocalRecommendations(ids, leagues, undefined, 5) : [];
     const merged = remoteRecs.data?.length ? remoteRecs.data : local;
     return merged.filter((r) => !ids.includes(r.team_id)).slice(0, 5);
   }, [ids, leagues, remoteRecs.data]);

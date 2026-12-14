@@ -33,12 +33,16 @@ test.beforeEach(async ({ page }) => {
 
 test("fixture preferences survive reload and finished scores can be hidden", async ({ page }) => {
   await page.goto("/matches");
-  const rows = page.locator("section").filter({ has: page.getByLabel("Prioritise eng.1") });
+  const rows = page.locator("section").filter({ has: page.getByLabel("Unfollow Premier League") });
   await rows.getByRole("button", { name: "Pin match" }).first().click();
-  const compact = page.getByRole("button", { name: "Compact fixtures" });
-  await compact.click();
+  const settings = page.getByRole("button", { name: "Account and settings" });
+  await settings.click();
+  const compact = page.getByRole("checkbox", { name: "Compact fixtures" });
+  await compact.check();
   await page.reload();
-  await expect(compact).toHaveAttribute("aria-pressed", "true");
+  await settings.click();
+  await expect(compact).toBeChecked();
+  await page.keyboard.press("Escape");
   await expect(rows.getByLabel("Unpin")).toHaveCount(1);
   await page.keyboard.press("s");
   await expect(rows.getByLabel("Score hidden")).toHaveCount(1);

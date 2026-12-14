@@ -101,7 +101,6 @@ CREATE INDEX IF NOT EXISTS idx_players_team ON players(team_id);
 CREATE TABLE IF NOT EXISTS users (
     id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email                TEXT NOT NULL UNIQUE,
-    password_hash        TEXT NOT NULL DEFAULT '',
     name                 TEXT NOT NULL,
     role                 TEXT NOT NULL DEFAULT 'PUBLIC' CHECK (role IN ('PUBLIC', 'VIP')),
     spoiler_free_default BOOLEAN NOT NULL DEFAULT FALSE,

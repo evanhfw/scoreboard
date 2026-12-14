@@ -45,16 +45,15 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (email, password_hash, name)
-VALUES ($1, $2, $3)
+INSERT INTO users (email, name)
+VALUES ($1, $2)
 ON CONFLICT (email) DO NOTHING
 RETURNING id, email, name, role, spoiler_free_default
 `
 
 type CreateUserParams struct {
-	Email        string `json:"email"`
-	PasswordHash string `json:"password_hash"`
-	Name         string `json:"name"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
 }
 
 type CreateUserRow struct {
@@ -66,7 +65,7 @@ type CreateUserRow struct {
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash, arg.Name)
+	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.Name)
 	var i CreateUserRow
 	err := row.Scan(
 		&i.ID,
@@ -127,7 +126,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, id string) (GetSessionUser
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, name, role, spoiler_free_default
+SELECT id, email, name, role, spoiler_free_default
 FROM users
 WHERE lower(email) = lower($1)
 `
@@ -135,7 +134,6 @@ WHERE lower(email) = lower($1)
 type GetUserByEmailRow struct {
 	ID                 uuid.UUID `json:"id"`
 	Email              string    `json:"email"`
-	PasswordHash       string    `json:"password_hash"`
 	Name               string    `json:"name"`
 	Role               string    `json:"role"`
 	SpoilerFreeDefault bool      `json:"spoiler_free_default"`
@@ -147,7 +145,6 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (GetUserByEm
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
-		&i.PasswordHash,
 		&i.Name,
 		&i.Role,
 		&i.SpoilerFreeDefault,

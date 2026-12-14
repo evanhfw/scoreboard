@@ -6,13 +6,12 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
@@ -20,13 +19,13 @@ import (
 	"github.com/pitchpulse/api/internal/platform/config"
 	"github.com/pitchpulse/api/internal/platform/db/authdb"
 	"github.com/pitchpulse/api/internal/platform/httpx"
-	"log/slog"
 )
 
 const oauthStateCookie = "pp_oauth_state"
 
 // Deps are the shared platform dependencies required by the auth module.
 type Deps struct {
+	Sender   EmailSender
 	Pool     *pgxpool.Pool
 	Queries  *authdb.Queries
 	Redis    *goredis.Client
@@ -48,11 +47,14 @@ func RegisterRoutes(r chi.Router, deps Deps) {
 	if deps.Sessions == nil {
 		deps.Sessions = NewSessions(deps.Pool, deps.Redis)
 	}
+	if deps.Sender == nil && deps.Config.BrevoAPIKey != "" {
+		deps.Sender = brevoSender{deps.Config.BrevoAPIKey, deps.Config.EmailFrom}
+	}
 	h := &handlers{deps: deps, q: deps.Queries}
 
 	r.Route("/api/v1/auth", func(r chi.Router) {
-		r.Post("/signup", h.signup)
-		r.Post("/signin", h.signin)
+		r.Post("/otp/request", h.requestOTP)
+		r.Post("/otp/verify", h.verifyOTP)
 		r.Post("/signout", h.signout)
 		r.Get("/oauth/{provider}", h.oauthStart)
 		r.Get("/oauth/{provider}/callback", h.oauthCallback)
@@ -62,105 +64,6 @@ func RegisterRoutes(r chi.Router, deps Deps) {
 
 type authResponse struct {
 	User *User `json:"user"`
-}
-
-type signupRequest struct {
-	Email           string   `json:"email"`
-	Password        string   `json:"password"`
-	Name            string   `json:"name"`
-	FavoriteTeamIDs []string `json:"favorite_team_ids"`
-}
-
-type signinRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
-func (h *handlers) signup(w http.ResponseWriter, r *http.Request) {
-	var req signupRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", "Body JSON tidak valid.")
-		return
-	}
-	email := normalizeEmail(req.Email)
-	name := strings.TrimSpace(req.Name)
-	if !validEmail(email) {
-		httpx.WriteError(w, http.StatusUnprocessableEntity, "invalid_email", "Alamat email tidak valid.")
-		return
-	}
-	if len(req.Password) < 8 {
-		httpx.WriteError(w, http.StatusUnprocessableEntity, "weak_password", "Password minimal 8 karakter.")
-		return
-	}
-	if name == "" {
-		httpx.WriteError(w, http.StatusUnprocessableEntity, "invalid_name", "Nama wajib diisi.")
-		return
-	}
-	hash, err := hashPassword(req.Password)
-	if err != nil {
-		h.serverError(w, "hash_password", err)
-		return
-	}
-	row, err := h.q.CreateUser(r.Context(), authdb.CreateUserParams{
-		Email:        email,
-		PasswordHash: hash,
-		Name:         name,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.WriteError(w, http.StatusConflict, "email_taken", "Email sudah terdaftar.")
-		return
-	}
-	if err != nil {
-		h.serverError(w, "create_user", err)
-		return
-	}
-	if len(req.FavoriteTeamIDs) > 0 {
-		if err := h.q.AddFavoriteTeams(r.Context(), authdb.AddFavoriteTeamsParams{
-			UserID:  row.ID,
-			TeamIds: req.FavoriteTeamIDs,
-		}); err != nil {
-			h.serverError(w, "add_favorite_teams", err)
-			return
-		}
-	}
-	user := &User{ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: row.Role, SpoilerFreeDefault: row.SpoilerFreeDefault}
-	if err := h.startSession(w, r, user); err != nil {
-		h.serverError(w, "create_session", err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, authResponse{User: user})
-}
-
-func (h *handlers) signin(w http.ResponseWriter, r *http.Request) {
-	var req signinRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", "Body JSON tidak valid.")
-		return
-	}
-	row, err := h.q.GetUserByEmail(r.Context(), normalizeEmail(req.Email))
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Equalize timing with a wrong-password attempt on an existing account.
-		verifyPassword(req.Password, dummyPasswordHash)
-		httpx.WriteError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau password salah.")
-		return
-	}
-	if err != nil {
-		h.serverError(w, "get_user_by_email", err)
-		return
-	}
-	if row.PasswordHash == "" || !verifyPassword(req.Password, row.PasswordHash) {
-		if row.PasswordHash == "" {
-			verifyPassword(req.Password, dummyPasswordHash)
-		}
-		httpx.WriteError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau password salah.")
-		return
-	}
-	user := &User{ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: row.Role, SpoilerFreeDefault: row.SpoilerFreeDefault}
-	if err := h.startSession(w, r, user); err != nil {
-		h.serverError(w, "create_session", err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, authResponse{User: user})
 }
 
 func (h *handlers) signout(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +131,7 @@ func (h *handlers) redirectURL(provider string) string {
 func (h *handlers) oauthStart(w http.ResponseWriter, r *http.Request) {
 	provider, err := h.provider(chi.URLParam(r, "provider"))
 	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "oauth_not_configured", "Provider OAuth tidak tersedia.")
+		http.Redirect(w, r, "/signin?oauthError=1", http.StatusFound)
 		return
 	}
 	state, err := randomState()
@@ -252,7 +155,7 @@ func (h *handlers) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	providerName := chi.URLParam(r, "provider")
 	provider, err := h.provider(providerName)
 	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "oauth_not_configured", "Provider OAuth tidak tersedia.")
+		http.Redirect(w, r, "/signin?oauthError=1", http.StatusFound)
 		return
 	}
 	state := r.URL.Query().Get("state")
@@ -269,12 +172,12 @@ func (h *handlers) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := provider.config.Exchange(r.Context(), code)
 	if err != nil {
-		h.serverError(w, "oauth_exchange", err)
+		http.Redirect(w, r, "/signin?oauthError=1", http.StatusFound)
 		return
 	}
 	profile, err := provider.profile(r.Context(), provider.config.Client(r.Context(), token))
 	if err != nil {
-		h.serverError(w, "oauth_profile", err)
+		http.Redirect(w, r, "/signin?useEmail=1", http.StatusFound)
 		return
 	}
 	user, err := h.upsertOAuthUser(r.Context(), providerName, profile)
@@ -286,7 +189,7 @@ func (h *handlers) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, "create_session", err)
 		return
 	}
-	http.Redirect(w, r, h.deps.Config.AppURL, http.StatusFound)
+	http.Redirect(w, r, "/matches", http.StatusFound)
 }
 
 func (h *handlers) clearOAuthState(w http.ResponseWriter) {
@@ -321,39 +224,14 @@ func (h *handlers) upsertOAuthUser(ctx context.Context, provider string, profile
 		return nil, err
 	}
 
-	email := normalizeEmail(profile.Email)
-	var userID uuid.UUID
-	if email != "" {
-		row, err := h.q.GetUserByEmail(ctx, email)
-		switch {
-		case err == nil:
-			userID = row.ID
-		case !errors.Is(err, pgx.ErrNoRows):
-			return nil, err
-		}
+	user, err = h.emailUser(ctx, normalizeEmail(profile.Email), profile.Name)
+	if err != nil {
+		return nil, err
 	}
-	if userID == uuid.Nil {
-		if email == "" {
-			email = fmt.Sprintf("%s-%s@users.noreply.pitchpulse", provider, profile.ID)
-		}
-		name := strings.TrimSpace(profile.Name)
-		if name == "" {
-			name = "Pengguna"
-		}
-		row, err := h.q.CreateUser(ctx, authdb.CreateUserParams{Email: email, PasswordHash: "", Name: name})
-		if errors.Is(err, pgx.ErrNoRows) {
-			existing, gerr := h.q.GetUserByEmail(ctx, email)
-			if gerr != nil {
-				return nil, gerr
-			}
-			userID = existing.ID
-		} else if err != nil {
-			return nil, err
-		} else {
-			userID = row.ID
-		}
+	userID, err := user.UUID()
+	if err != nil {
+		return nil, err
 	}
-
 	if err := h.q.LinkOAuthAccount(ctx, authdb.LinkOAuthAccountParams{
 		Provider:       provider,
 		ProviderUserID: profile.ID,
@@ -363,4 +241,25 @@ func (h *handlers) upsertOAuthUser(ctx context.Context, provider string, profile
 	}
 	// Re-read so a concurrent callback that won the link race resolves to one user.
 	return lookup()
+}
+
+func (h *handlers) emailUser(ctx context.Context, email, name string) (*User, error) {
+	if strings.TrimSpace(name) == "" {
+		name = "Pengguna"
+	}
+	row, err := h.q.GetUserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		created, e := h.q.CreateUser(ctx, authdb.CreateUserParams{Email: email, Name: name})
+		if e == nil {
+			return &User{ID: created.ID.String(), Email: created.Email, Name: created.Name, Role: created.Role, SpoilerFreeDefault: created.SpoilerFreeDefault}, nil
+		}
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return nil, e
+		}
+		row, err = h.q.GetUserByEmail(ctx, email)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &User{ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: row.Role, SpoilerFreeDefault: row.SpoilerFreeDefault}, nil
 }

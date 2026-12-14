@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/github"
 )
 
 var errOAuthNotConfigured = errors.New("oauth provider not configured")
@@ -49,20 +49,6 @@ func (h *handlers) provider(name string) (*oauthProvider, error) {
 			},
 			profile: fetchGoogleProfile,
 		}, nil
-	case "github":
-		if h.deps.Config.GitHubClientID == "" || h.deps.Config.GitHubSecret == "" {
-			return nil, errOAuthNotConfigured
-		}
-		return &oauthProvider{
-			config: oauth2.Config{
-				ClientID:     h.deps.Config.GitHubClientID,
-				ClientSecret: h.deps.Config.GitHubSecret,
-				RedirectURL:  redirectURL,
-				Scopes:       []string{"read:user", "user:email"},
-				Endpoint:     github.Endpoint,
-			},
-			profile: fetchGitHubProfile,
-		}, nil
 	default:
 		return nil, errOAuthNotConfigured
 	}
@@ -70,59 +56,23 @@ func (h *handlers) provider(name string) (*oauthProvider, error) {
 
 func fetchGoogleProfile(ctx context.Context, client *http.Client) (oauthProfile, error) {
 	var body struct {
-		Sub   string `json:"sub"`
-		Email string `json:"email"`
-		Name  string `json:"name"`
+		Verified     bool   `json:"email_verified"`
+		HostedDomain string `json:"hd"`
+		Sub          string `json:"sub"`
+		Email        string `json:"email"`
+		Name         string `json:"name"`
 	}
 	if err := getJSON(ctx, client, "https://www.googleapis.com/oauth2/v3/userinfo", &body); err != nil {
 		return oauthProfile{}, err
+	}
+	body.Email = normalizeEmail(body.Email)
+	if !body.Verified || !validEmail(body.Email) || (body.HostedDomain == "" && !strings.HasSuffix(body.Email, "@gmail.com")) {
+		return oauthProfile{}, errors.New("email requires OTP")
 	}
 	if body.Sub == "" {
 		return oauthProfile{}, errors.New("google userinfo missing sub")
 	}
 	return oauthProfile{ID: body.Sub, Email: body.Email, Name: body.Name}, nil
-}
-
-func fetchGitHubProfile(ctx context.Context, client *http.Client) (oauthProfile, error) {
-	var user struct {
-		ID    int64  `json:"id"`
-		Login string `json:"login"`
-		Name  string `json:"name"`
-		Email string `json:"email"`
-	}
-	if err := getJSON(ctx, client, "https://api.github.com/user", &user); err != nil {
-		return oauthProfile{}, err
-	}
-	if user.ID == 0 {
-		return oauthProfile{}, errors.New("github user missing id")
-	}
-	profile := oauthProfile{
-		ID:    fmt.Sprintf("%d", user.ID),
-		Email: user.Email,
-		Name:  user.Name,
-	}
-	if profile.Name == "" {
-		profile.Name = user.Login
-	}
-	if profile.Email == "" {
-		var emails []struct {
-			Email    string `json:"email"`
-			Primary  bool   `json:"primary"`
-			Verified bool   `json:"verified"`
-		}
-		if err := getJSON(ctx, client, "https://api.github.com/user/emails", &emails); err == nil {
-			for _, e := range emails {
-				if e.Primary && e.Verified {
-					profile.Email = e.Email
-					break
-				}
-			}
-		}
-	}
-	if profile.Email == "" {
-		profile.Email = fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, user.Login)
-	}
-	return profile, nil
 }
 
 func getJSON(ctx context.Context, client *http.Client, url string, dst any) error {

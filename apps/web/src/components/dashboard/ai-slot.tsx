@@ -114,7 +114,7 @@ export function AiSlot({
                 {query.data.content}
               </div>
               <div className="mt-2 text-[10px] text-violet-300/70">
-                {query.data.model} • {new Date(query.data.generated_at).toLocaleString("en-GB")}
+                {new Date(query.data.generated_at).toLocaleString("en-GB")}
               </div>
             </>
           )}

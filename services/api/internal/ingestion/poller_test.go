@@ -29,6 +29,7 @@ type fakeStore struct {
 	playerUpserts int
 	revisions     map[string]int64
 	trackedLive   []matchesdb.TrackedLiveMatchRow
+	teamLeagues   map[string]string
 
 	failUpsertMatch   error
 	failUpdateDetails error
@@ -37,8 +38,22 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) UpsertLeague(context.Context, matchesdb.UpsertLeagueParams) error { return nil }
-func (f *fakeStore) UpsertTeam(context.Context, matchesdb.UpsertTeamParams) error     { return nil }
-func (f *fakeStore) EnsureTeam(context.Context, matchesdb.EnsureTeamParams) error     { return nil }
+func (f *fakeStore) UpsertTeam(_ context.Context, arg matchesdb.UpsertTeamParams) error {
+	if f.teamLeagues == nil {
+		f.teamLeagues = make(map[string]string)
+	}
+	f.teamLeagues[arg.ID] = arg.LeagueID
+	return nil
+}
+func (f *fakeStore) EnsureTeam(_ context.Context, arg matchesdb.EnsureTeamParams) error {
+	if f.teamLeagues == nil {
+		f.teamLeagues = make(map[string]string)
+	}
+	if _, exists := f.teamLeagues[arg.ID]; !exists {
+		f.teamLeagues[arg.ID] = arg.LeagueID
+	}
+	return nil
+}
 func (f *fakeStore) UpsertMatch(context.Context, matchesdb.UpsertMatchParams) error {
 	if f.failUpsertMatch != nil {
 		return f.failUpsertMatch
@@ -105,13 +120,14 @@ func (f *fakeStore) InTx(_ context.Context, fn func(txStore Store, tx pgx.Tx) er
 }
 
 type fakeProvider struct {
-	league        LeagueInfo
-	matches       []MatchInfo
-	matchesByDate map[string][]MatchInfo
-	details       MatchDetails
-	summaryErr    error
-	summaryCalls  int
-	fetchedDates  []string
+	league            LeagueInfo
+	matches           []MatchInfo
+	matchesByDate     map[string][]MatchInfo
+	standingsByLeague map[string][]StandingInfo
+	details           MatchDetails
+	summaryErr        error
+	summaryCalls      int
+	fetchedDates      []string
 }
 
 func (f *fakeProvider) Leagues() []LeagueInfo { return []LeagueInfo{f.league} }
@@ -130,8 +146,8 @@ func (f *fakeProvider) FetchMatchSummary(context.Context, string, string) (Match
 	}
 	return f.details, nil
 }
-func (f *fakeProvider) FetchStandings(context.Context, string, string) ([]StandingInfo, error) {
-	return nil, nil
+func (f *fakeProvider) FetchStandings(_ context.Context, leagueID, _ string) ([]StandingInfo, error) {
+	return f.standingsByLeague[leagueID], nil
 }
 func (f *fakeProvider) FetchTeamRoster(context.Context, string, string) ([]PlayerInfo, error) {
 	return nil, nil
@@ -445,5 +461,78 @@ func TestPreviousDayResultWithoutLiveSnapshot(t *testing.T) {
 	p.pollOnce(context.Background())
 	if p.prev[match.ID].HomeScore != 3 {
 		t.Fatal("missed corrected result on next reconciliation")
+	}
+}
+
+func TestIsDomesticLeague(t *testing.T) {
+	domestic := []string{
+		"esp.1", "eng.1", "ita.1", "idn.1", "ger.1", "fra.1", "esp.2", "eng.5",
+		"eng.w.1", "usa.1", "usa.nwsl", "usa.usl.l1", "can.w.nsl",
+	}
+	for _, id := range domestic {
+		if !isDomesticLeague(id) {
+			t.Errorf("isDomesticLeague(%q) = false, want true", id)
+		}
+	}
+	nonDomestic := []string{
+		"", "uefa.champions", "uefa.europa", "afc.champions", "caf.champions",
+		"conmebol.libertadores", "fifa.cwc", "fifa.world.u20", "esp.copa_del_rey",
+		"eng.fa", "fra.1.promotion.relegation", "par.1.supercopa", "usa.nwsl.cup",
+		"club.friendly", "global.finalissima",
+	}
+	for _, id := range nonDomestic {
+		if isDomesticLeague(id) {
+			t.Errorf("isDomesticLeague(%q) = true, want false", id)
+		}
+	}
+}
+
+func TestCupMatchDoesNotOverwriteDomesticTeamLeague(t *testing.T) {
+	store := &fakeStore{teamLeagues: map[string]string{"83": "esp.1"}}
+	p := testPoller(&fakeProvider{}, store, nil)
+
+	uclMatch := MatchInfo{
+		ID:       "ucl-1",
+		LeagueID: "uefa.champions",
+		HomeTeam: TeamInfo{ID: "83", Name: "Barcelona", ShortName: "BAR"},
+		AwayTeam: TeamInfo{ID: "570", Name: "Club Brugge", ShortName: "CLU"},
+	}
+	if err := p.upsertTeamsWithStore(context.Background(), store, uclMatch); err != nil {
+		t.Fatalf("upsertTeamsWithStore: %v", err)
+	}
+	if got := store.teamLeagues["83"]; got != "esp.1" {
+		t.Fatalf("Barcelona league_id = %q, want esp.1", got)
+	}
+	if got := store.teamLeagues["570"]; got != "uefa.champions" {
+		t.Fatalf("new UCL team league_id = %q, want uefa.champions", got)
+	}
+}
+
+func TestSyncLeagueRepairsCorruptedDomesticLeagueAndIgnoresCup(t *testing.T) {
+	store := &fakeStore{teamLeagues: map[string]string{"83": "uefa.champions"}}
+	provider := &fakeProvider{
+		standingsByLeague: map[string][]StandingInfo{
+			"esp.1": {
+				{LeagueID: "esp.1", Season: "2026", TeamID: "83", TeamName: "Barcelona", Rank: 1, Played: 17, Points: 48},
+			},
+			"uefa.champions": {
+				{LeagueID: "uefa.champions", Season: "2026", TeamID: "83", TeamName: "Barcelona", Rank: 2, Played: 6, Points: 15},
+			},
+		},
+	}
+	p := testPoller(provider, store, nil)
+
+	if err := p.syncLeague(context.Background(), LeagueInfo{ID: "esp.1"}, time.Now()); err != nil {
+		t.Fatalf("syncLeague(esp.1): %v", err)
+	}
+	if got := store.teamLeagues["83"]; got != "esp.1" {
+		t.Fatalf("after esp.1 standings sync, Barcelona league_id = %q, want esp.1", got)
+	}
+
+	if err := p.syncLeague(context.Background(), LeagueInfo{ID: "uefa.champions"}, time.Now()); err != nil {
+		t.Fatalf("syncLeague(uefa.champions): %v", err)
+	}
+	if got := store.teamLeagues["83"]; got != "esp.1" {
+		t.Fatalf("after uefa.champions standings sync, Barcelona league_id = %q, want esp.1", got)
 	}
 }

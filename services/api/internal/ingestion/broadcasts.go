@@ -5,7 +5,34 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 )
+
+// isDomesticLeague reports whether an ESPN league slug is a domestic league
+// table rather than a continental, international, cup, or friendly competition.
+func isDomesticLeague(leagueID string) bool {
+	if leagueID == "" {
+		return false
+	}
+	for _, prefix := range []string{
+		"uefa.", "afc.", "aff.", "caf.", "concacaf.", "conmebol.",
+		"fifa.", "ofc.", "global.", "club.", "friendly.",
+	} {
+		if strings.HasPrefix(leagueID, prefix) {
+			return false
+		}
+	}
+	switch leagueID {
+	case "usa.nwsl", "usa.usl.l1", "can.w.nsl":
+		return true
+	}
+	i := strings.LastIndexByte(leagueID, '.')
+	if i < 0 || i == len(leagueID)-1 {
+		return false
+	}
+	suffix := leagueID[i+1:]
+	return len(suffix) == 1 && suffix[0] >= '1' && suffix[0] <= '9'
+}
 
 // Broadcast is one entry in config/broadcasts.json.
 type Broadcast struct {

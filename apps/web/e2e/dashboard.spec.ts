@@ -115,3 +115,11 @@ test("upcoming match offers Google Calendar and ICS", async ({ page }) => {
   expect(url.searchParams.get("details")).toContain(page.url());
   await expect(page.getByText("Download .ics")).toHaveAttribute("href", "/api/v1/matches/future/ics");
 });
+
+test("AI slot shows sign-in link on 401 unauthorized error", async ({ page }) => {
+  await page.goto("/matches/test-0");
+  await page.getByRole("button", { name: "Catch Me Up" }).click();
+  await expect(page.getByText("Sign in to view AI match summaries.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});

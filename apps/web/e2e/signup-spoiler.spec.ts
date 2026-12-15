@@ -43,6 +43,9 @@ test("onboarding saves real team IDs, preserves favorites and retries a failed l
   await page.route("**/api/v1/**", (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    if (path.endsWith("/auth/me")) {
+      return route.fulfill({ json: { user: { email: "e2e@example.com", name: "E2E User", role: "PUBLIC" } } });
+    }
     if (path.endsWith("/teams/recommendations")) {
       return route.fulfill({ json: { recommendations: [
         { team_id: "364", name: "Liverpool", short_name: "LIV", league_id: "eng.1" },
@@ -70,11 +73,20 @@ test("onboarding saves real team IDs, preserves favorites and retries a failed l
   expect(favorites).toEqual(["100", "364"]);
 });
 
+test("onboarding redirects unauthenticated visitors to sign in", async ({ page }) => {
+  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 401, json: {} }));
+  await page.goto("/onboarding");
+  await expect(page).toHaveURL(/\/signin$/);
+});
+
 test("onboarding shows Top 12, expands +8, searches full catalog, and clears without fallback", async ({ page }) => {
   let savedLeagues: string[] | null = null;
   await page.route("**/api/v1/**", (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    if (path.endsWith("/auth/me")) {
+      return route.fulfill({ json: { user: { email: "e2e@example.com", name: "E2E User", role: "PUBLIC" } } });
+    }
     if (path.endsWith("/leagues") && req.method() === "GET") {
       return route.fulfill({
         json: {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Loader2, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ import {
   TOP_12_LEAGUES,
   usePreferences,
 } from "@/components/dashboard/preferences";
-import { useFavorites, useLeagueCatalog, useSearch, useTeamRecommendations } from "@/components/dashboard/queries";
+import { useFavorites, useLeagueCatalog, useMe, useSearch, useTeamRecommendations } from "@/components/dashboard/queries";
 import {
   computeLocalRecommendations,
   POPULAR_TEAMS,
@@ -29,8 +29,15 @@ import {
 export default function OnboardingPage() {
   const router = useRouter();
   const client = useQueryClient();
+  const me = useMe();
   const favorites = useFavorites();
   const { leagues: savedLeagues, change } = usePreferences();
+
+  useEffect(() => {
+    if (!isDemoMode && !me.isPending && !me.data) {
+      router.replace("/signin");
+    }
+  }, [me.isPending, me.data, router]);
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedLeagues, setSelectedLeagues] = useState<string[]>(
     savedLeagues.length > 0 ? savedLeagues : ["eng.1", "uefa.champions", "esp.1"],
@@ -157,6 +164,15 @@ export default function OnboardingPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!isDemoMode && (me.isPending || !me.data)) {
+    return (
+      <div className="flex items-center justify-center rounded-3xl border border-line bg-surface p-12 text-xs text-muted-foreground">
+        <Loader2 className="mr-2 size-4 animate-spin" />
+        {me.isPending ? "Checking your session…" : "Redirecting to sign in…"}
+      </div>
+    );
   }
 
   return (

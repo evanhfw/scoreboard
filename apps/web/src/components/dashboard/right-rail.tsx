@@ -7,7 +7,7 @@ import { useDailyBrief, useStandings } from "./queries";
 import { PinnedRail } from "./pinned";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { usePreferences, competitions } from "./preferences";
+import { usePreferences, resolveLeagueName } from "./preferences";
 import { TeamLogo } from "./bits";
 
 export function RightRail({ canUseAi }: { canUseAi: boolean }) {
@@ -65,7 +65,7 @@ export function RightRail({ canUseAi }: { canUseAi: boolean }) {
             className="mb-4 flex items-center justify-between text-sm font-semibold hover:text-live"
             href={"/leagues/" + league}
           >
-            {standings.data.league?.name ?? competitions.find((l) => l.id === league)?.label} ↗
+            {resolveLeagueName(league, undefined, standings.data.league?.name)} ↗
           </Link>
           <div className="mb-2 flex justify-between text-xs text-muted-foreground">
             <span>Standings</span>

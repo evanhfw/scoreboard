@@ -19,7 +19,7 @@ import type {
 import { toast } from "sonner";
 import type { TeamRecommendation } from "@/lib/team-recommendations";
 import { useUI } from "@/stores/ui";
-import { competitions, toggleItem, usePreferences } from "./preferences";
+import { resolveLeagueName, toggleItem, usePreferences } from "./preferences";
 import { mergeMatchDetailRevision, mergeMatchListRevision } from "./revision";
 
 export function useMe() {
@@ -121,7 +121,7 @@ export function useToggleLeague() {
     const prev = leagues;
     const wasFollowing = prev.includes(leagueId);
     const next = toggleItem(prev, leagueId);
-    const name = label ?? competitions.find((c) => c.id === leagueId)?.label ?? leagueId;
+    const name = label ?? resolveLeagueName(leagueId);
     save(next);
     if (wasFollowing) {
       toast(`Unfollowed ${name}`, {

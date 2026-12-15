@@ -23,5 +23,80 @@
     "name": "Serie A",
     "broadcast": "Vidio • beIN Sports",
     "flag": "🇮🇹"
+  },
+  "ger.1": {
+    "name": "Bundesliga",
+    "broadcast": "Vision+ • RCTI",
+    "flag": "🇩🇪"
+  },
+  "fra.1": {
+    "name": "Ligue 1",
+    "broadcast": "beIN Sports • Vidio",
+    "flag": "🇫🇷"
+  },
+  "uefa.europa": {
+    "name": "UEFA Europa League",
+    "broadcast": "SCTV • Vidio",
+    "flag": "🇪🇺"
+  },
+  "eng.fa": {
+    "name": "FA Cup",
+    "broadcast": "beIN Sports • Vidio",
+    "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+  },
+  "ned.1": {
+    "name": "Eredivisie",
+    "broadcast": "Kompas TV • Vidio",
+    "flag": "🇳🇱"
+  },
+  "ksa.1": {
+    "name": "Saudi Pro League",
+    "broadcast": "SPOTV • Vidio",
+    "flag": "🇸🇦"
+  },
+  "usa.1": {
+    "name": "Major League Soccer",
+    "broadcast": "Apple TV",
+    "flag": "🇺🇸"
+  },
+  "por.1": {
+    "name": "Liga Portugal",
+    "broadcast": "Mola • Vidio",
+    "flag": "🇵🇹"
+  },
+  "eng.2": {
+    "name": "English Championship",
+    "broadcast": "Vidio",
+    "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+  },
+  "uefa.europa.conf": {
+    "name": "UEFA Conference League",
+    "broadcast": "Vidio",
+    "flag": "🇪🇺"
+  },
+  "eng.league_cup": {
+    "name": "Carabao Cup",
+    "broadcast": "Vidio",
+    "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+  },
+  "esp.copa_del_rey": {
+    "name": "Copa del Rey",
+    "broadcast": "RCTI • Vision+",
+    "flag": "🇪🇸"
+  },
+  "afc.champions": {
+    "name": "AFC Champions League Elite",
+    "broadcast": "RCTI • Vision+",
+    "flag": "🌏"
+  },
+  "jpn.1": {
+    "name": "J1 League",
+    "broadcast": "YouTube J.League",
+    "flag": "🇯🇵"
+  },
+  "bra.1": {
+    "name": "Brazilian Serie A",
+    "broadcast": "Vidio",
+    "flag": "🇧🇷"
   }
 }

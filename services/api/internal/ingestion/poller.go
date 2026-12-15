@@ -365,7 +365,18 @@ func (p *Poller) syncLeague(ctx context.Context, league LeagueInfo, now time.Tim
 			shortName = row.TeamName
 		}
 		if row.TeamName != "" {
-			if err := p.store.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
+			if isDomesticLeague(row.LeagueID) {
+				if err := p.store.UpsertTeam(ctx, matchesdb.UpsertTeamParams{
+					ID:        row.TeamID,
+					LeagueID:  row.LeagueID,
+					Name:      row.TeamName,
+					ShortName: shortName,
+					LogoUrl:   row.TeamLogo,
+					FormLast5: row.Form,
+				}); err != nil {
+					p.log.Warn("ingestion_upsert_standing_team_failed", "team", row.TeamID, "err", err)
+				}
+			} else if err := p.store.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
 				ID:        row.TeamID,
 				LeagueID:  row.LeagueID,
 				Name:      row.TeamName,

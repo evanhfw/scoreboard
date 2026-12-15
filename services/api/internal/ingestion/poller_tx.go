@@ -229,20 +229,26 @@ func (p *Poller) commitMatch(
 }
 
 func (p *Poller) upsertTeamsWithStore(ctx context.Context, st Store, m MatchInfo) error {
+	// Continental/cup competitions (including configured ones like uefa.champions)
+	// must never overwrite a club's domestic league_id.
+	preserveExisting := !isDomesticLeague(m.LeagueID)
+	if !preserveExisting {
+		if espn, ok := p.provider.(*ESPNProvider); ok {
+			_, configured := espn.broadcasts[m.LeagueID]
+			preserveExisting = !configured
+		}
+	}
 	for _, team := range []TeamInfo{m.HomeTeam, m.AwayTeam} {
 		if team.ID == "" {
 			continue
 		}
-		// Cup opponents can already have a domestic league and team profile.
-		if espn, ok := p.provider.(*ESPNProvider); ok {
-			if _, configured := espn.broadcasts[m.LeagueID]; !configured {
-				if err := st.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
-					ID: team.ID, LeagueID: m.LeagueID, Name: team.Name, ShortName: team.ShortName, LogoUrl: team.LogoURL,
-				}); err != nil {
-					return err
-				}
-				continue
+		if preserveExisting {
+			if err := st.EnsureTeam(ctx, matchesdb.EnsureTeamParams{
+				ID: team.ID, LeagueID: m.LeagueID, Name: team.Name, ShortName: team.ShortName, LogoUrl: team.LogoURL,
+			}); err != nil {
+				return err
 			}
+			continue
 		}
 		if err := st.UpsertTeam(ctx, matchesdb.UpsertTeamParams{
 			ID:        team.ID,

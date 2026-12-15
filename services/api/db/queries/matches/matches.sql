@@ -15,9 +15,9 @@ ON CONFLICT (id) DO UPDATE SET
     league_id = EXCLUDED.league_id,
     name = EXCLUDED.name,
     short_name = EXCLUDED.short_name,
-    logo_url = EXCLUDED.logo_url,
-    venue = EXCLUDED.venue,
-    form_last5 = EXCLUDED.form_last5,
+    logo_url = COALESCE(NULLIF(EXCLUDED.logo_url, ''), teams.logo_url),
+    venue = COALESCE(NULLIF(EXCLUDED.venue, ''), teams.venue),
+    form_last5 = COALESCE(NULLIF(EXCLUDED.form_last5, ''), teams.form_last5),
     updated_at = NOW();
 
 -- name: UpsertMatch :exec

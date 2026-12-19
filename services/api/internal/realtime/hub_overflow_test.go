@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 type blockingRecorder struct {

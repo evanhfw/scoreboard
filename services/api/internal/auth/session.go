@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
-	"github.com/pitchpulse/api/internal/platform/db/authdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/authdb"
 )
 
 // CookieName is the HttpOnly session cookie shared by all auth flows.

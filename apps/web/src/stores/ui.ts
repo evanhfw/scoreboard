@@ -53,7 +53,7 @@ export const useUI = create<UIState>()(
       closeWa: () => set({ waOpen: false }),
     }),
     {
-      name: "pitchpulse-ui",
+      name: "scoreboard-ui",
       skipHydration: true,
       partialize: (s) => ({
         spoilerFree: s.spoilerFree,

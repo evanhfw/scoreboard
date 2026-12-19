@@ -13,8 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/pitchpulse/api/internal/platform/db"
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
 )
 
 // Pool returns a pool for TEST_DATABASE_URL. The test skips when the variable

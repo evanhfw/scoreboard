@@ -770,7 +770,7 @@ const state = {
   signedIn: true,
   user: {
     id: "demo-user-1",
-    email: "demo@pitchpulse.local",
+    email: "demo@scoreboard.local",
     name: "Evan (Demo)",
     role: "VIP",
     spoiler_free_default: false,

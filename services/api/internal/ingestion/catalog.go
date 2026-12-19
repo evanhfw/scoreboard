@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
 	"github.com/jackc/pgx/v5"
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
 )
 
 // A single ESPN scoreboard covers the catalog. Never fan out a live poll

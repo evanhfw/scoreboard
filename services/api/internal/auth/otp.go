@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 	"github.com/redis/go-redis/v9"
 )
 

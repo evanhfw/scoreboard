@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 const readinessCheckTimeout = 2 * time.Second

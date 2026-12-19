@@ -1,24 +1,24 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: pitchpulse-postgres
+    container_name: scoreboard-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-pitchpulse}
-      POSTGRES_USER: ${POSTGRES_USER:-pitchpulse}
+      POSTGRES_DB: ${POSTGRES_DB:-scoreboard}
+      POSTGRES_USER: ${POSTGRES_USER:-scoreboard}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_pw}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pitchpulse} -d ${POSTGRES_DB:-pitchpulse}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-scoreboard} -d ${POSTGRES_DB:-scoreboard}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: pitchpulse-redis
+    container_name: scoreboard-redis
     restart: unless-stopped
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
@@ -33,13 +33,13 @@ services:
     build:
       context: ./services/api
       dockerfile: Dockerfile
-    container_name: pitchpulse-api
+    container_name: scoreboard-api
     restart: unless-stopped
     env_file:
       - .env
     environment:
       PORT: "8080"
-      DATABASE_URL: postgres://${POSTGRES_USER:-pitchpulse}:${POSTGRES_PASSWORD:-changeme_strong_pw}@postgres:5432/${POSTGRES_DB:-pitchpulse}?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_USER:-scoreboard}:${POSTGRES_PASSWORD:-changeme_strong_pw}@postgres:5432/${POSTGRES_DB:-scoreboard}?sslmode=disable
       REDIS_ADDR: redis:6379
       TZ: Asia/Jakarta
     volumes:
@@ -56,7 +56,7 @@ services:
     build:
       context: ./apps/web
       dockerfile: Dockerfile
-    container_name: pitchpulse-web
+    container_name: scoreboard-web
     restart: unless-stopped
     ports:
       - "127.0.0.1:13000:3000"

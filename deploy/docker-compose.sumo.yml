@@ -5,8 +5,6 @@ services:
       - "127.0.0.1:18080:8080"
   web:
     mem_limit: 512m
-  postgres:
-    mem_limit: 768m
   redis:
     mem_limit: 192m
     command: redis-server --appendonly yes --maxmemory 96mb --maxmemory-policy allkeys-lru

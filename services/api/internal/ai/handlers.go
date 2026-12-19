@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
-	"github.com/pitchpulse/api/internal/auth"
-	"github.com/pitchpulse/api/internal/platform/config"
-	"github.com/pitchpulse/api/internal/platform/eventbus"
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/auth"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 // Deps are the shared platform dependencies required by the AI routes.

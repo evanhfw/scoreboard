@@ -1,4 +1,4 @@
-module github.com/pitchpulse/api
+module github.com/evanhfw/scoreboard/services/api
 
 go 1.27.5
 

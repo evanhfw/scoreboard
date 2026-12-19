@@ -1,20 +1,14 @@
-name: pitchpulse-staging
+name: scoreboard-staging
 services:
-  postgres:
-    profiles: ["standalone"]
   api:
     depends_on: !override
       redis:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://scoreboard_staging:${POSTGRES_PASSWORD:?required}@shared-pg:5432/pitchpulse_staging?sslmode=disable
-    networks: [default, staging-db]
+      DATABASE_URL: postgres://scoreboard_staging:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@pg-shared:5432/scoreboard_staging?sslmode=disable
+    networks: [default, pg-shared-net]
     ports: !override
       - "127.0.0.1:18081:8080"
   web:
     ports: !override
       - "127.0.0.1:8454:3000"
-networks:
-  staging-db:
-    external: true
-    name: pitchpulse-staging-db

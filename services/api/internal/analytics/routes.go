@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/pitchpulse/api/internal/ingestion"
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/ingestion"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 // Deps are the shared infrastructure handles needed by the analytics API.

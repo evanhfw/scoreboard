@@ -47,7 +47,7 @@ func Load() Config {
 		TrustProxy:         getEnvBool("TRUST_PROXY", false),
 		Port:               getEnv("PORT", "8080"),
 		AppURL:             getEnv("APP_URL", "http://localhost"),
-		DatabaseURL:        getEnv("DATABASE_URL", "postgres://pitchpulse:changeme_strong_pw@localhost:5432/pitchpulse?sslmode=disable"),
+		DatabaseURL:        getEnv("DATABASE_URL", "postgres://scoreboard:changeme_strong_pw@localhost:5432/scoreboard?sslmode=disable"),
 		RedisAddr:          getEnv("REDIS_ADDR", "localhost:6379"),
 		SessionSecret:      getEnv("SESSION_SECRET", "dev_session_secret_change_me_32b"),
 		CookieSecure:       getEnvBool("COOKIE_SECURE", false),

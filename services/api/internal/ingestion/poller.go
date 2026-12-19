@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/pitchpulse/api/internal/platform/config"
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 var wib = time.FixedZone("WIB", 7*60*60)

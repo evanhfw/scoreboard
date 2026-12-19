@@ -14,7 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 const (

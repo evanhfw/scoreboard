@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 // TeamRecommendation represents a suggested club with a human-readable personalization reason.

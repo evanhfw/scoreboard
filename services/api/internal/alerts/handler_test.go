@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/pitchpulse/api/internal/auth"
+	"github.com/evanhfw/scoreboard/services/api/internal/auth"
 )
 
 func TestRoutesRequireVIP(t *testing.T) {

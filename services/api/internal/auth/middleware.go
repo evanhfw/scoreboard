@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 type userCtxKey struct{}

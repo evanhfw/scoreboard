@@ -16,9 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
-	"github.com/pitchpulse/api/internal/platform/config"
-	"github.com/pitchpulse/api/internal/platform/db/authdb"
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/authdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 const oauthStateCookie = "pp_oauth_state"

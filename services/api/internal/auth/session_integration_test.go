@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/pitchpulse/api/internal/platform/db/authdb"
-	"github.com/pitchpulse/api/internal/platform/dbtest"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/authdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/dbtest"
 )
 
 func TestIntegrationSessionUser(t *testing.T) {

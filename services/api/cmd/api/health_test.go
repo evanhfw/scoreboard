@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 func TestLivenessAlwaysReturns200(t *testing.T) {

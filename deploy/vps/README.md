@@ -1,4 +1,4 @@
-# PitchPulse on a VPS with an existing Caddy
+# Scoreboard on a VPS with an existing Caddy
 
 The VPS already terminates TLS and routes every other service, so run **no
 Caddy container** here. One edge proxy only.

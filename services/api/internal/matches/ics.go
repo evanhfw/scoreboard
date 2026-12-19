@@ -47,7 +47,7 @@ func generateICS(m ICSMatch, now time.Time) string {
 		"END:STANDARD",
 		"END:VTIMEZONE",
 		"BEGIN:VEVENT",
-		"UID:" + escapeText(m.ID) + "@pitchpulse",
+		"UID:" + escapeText(m.ID) + "@scoreboard",
 		"DTSTAMP:" + now.UTC().Format("20060102T150405Z"),
 		"DTSTART;TZID=Asia/Jakarta:" + start.Format("20060102T150405"),
 		"DTEND;TZID=Asia/Jakarta:" + end.Format("20060102T150405"),

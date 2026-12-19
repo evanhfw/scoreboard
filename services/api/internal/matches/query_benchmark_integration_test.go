@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
 )
 
 func explainPlan(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) string {

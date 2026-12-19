@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: PitchPulse API
+  title: Scoreboard API
   version: 1.0.0
   description: |
-    Kontrak REST + SSE untuk PitchPulse. Semua endpoint JSON memakai envelope error
+    Kontrak REST + SSE untuk Scoreboard. Semua endpoint JSON memakai envelope error
     `{ "error": string, "message": string }`. Autentikasi memakai cookie HttpOnly
     `pp_session` (SameSite=Lax), sehingga frontend cukup fetch same-origin dengan
     `credentials: "include"`. Kontrak ini adalah sumber kebenaran untuk Wave 1.

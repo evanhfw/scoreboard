@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/pitchpulse/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
 )
 
 type fakeStore struct {

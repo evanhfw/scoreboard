@@ -14,7 +14,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/pitchpulse/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
 )
 
 // ErrNotFinished means a recap was requested before the match ended.

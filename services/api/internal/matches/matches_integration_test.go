@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
-	"github.com/pitchpulse/api/internal/platform/dbtest"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/dbtest"
 )
 
 func TestIntegrationListMatchesWIBDayWindow(t *testing.T) {

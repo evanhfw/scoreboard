@@ -1,4 +1,4 @@
--- PitchPulse PostgreSQL Schema (Source of Truth)
+-- Scoreboard PostgreSQL Schema (Source of Truth)
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- ============================================================================

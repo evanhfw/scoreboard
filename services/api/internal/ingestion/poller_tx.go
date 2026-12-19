@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 // TxStore executes a callback inside an atomic database transaction.

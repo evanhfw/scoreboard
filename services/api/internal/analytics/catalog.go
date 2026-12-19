@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/pitchpulse/api/internal/platform/httpx"
 )
 
 func (h *handler) leagues(w http.ResponseWriter, r *http.Request) {

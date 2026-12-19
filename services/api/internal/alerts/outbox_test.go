@@ -14,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/pitchpulse/api/internal/platform/db/alertsdb"
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/alertsdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 type memOutbox struct {

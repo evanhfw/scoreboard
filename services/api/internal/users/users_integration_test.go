@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/pitchpulse/api/internal/platform/db/authdb"
-	"github.com/pitchpulse/api/internal/platform/db/usersdb"
-	"github.com/pitchpulse/api/internal/platform/dbtest"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/authdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/usersdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/dbtest"
 )
 
 func TestIntegrationPersonalizationFavoritesAndPins(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/pitchpulse/api/internal/platform/db/alertsdb"
-	"github.com/pitchpulse/api/internal/platform/dbtest"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/alertsdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/dbtest"
 )
 
 func TestIntegrationWAAlertRuleCRUD(t *testing.T) {

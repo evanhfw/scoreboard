@@ -15,9 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
-	"github.com/pitchpulse/api/internal/ingestion"
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
-	"github.com/pitchpulse/api/internal/platform/httpx"
+	"github.com/evanhfw/scoreboard/services/api/internal/ingestion"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/httpx"
 )
 
 var wib = time.FixedZone("WIB", 7*60*60)

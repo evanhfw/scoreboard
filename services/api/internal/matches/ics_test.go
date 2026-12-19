@@ -37,7 +37,7 @@ func TestGenerateICSValidRFC5545(t *testing.T) {
 		"DTSTART;TZID=Asia/Jakarta:20260101T193000\r\n",
 		"DTEND;TZID=Asia/Jakarta:20260101T213000\r\n",
 		"DTSTAMP:20260101T010203Z\r\n",
-		"UID:m1@pitchpulse\r\n",
+		"UID:m1@scoreboard\r\n",
 		`SUMMARY:Persija\, Jakarta vs Persib\; Bandung`,
 		`DESCRIPTION:Liga 1 • Indosiar`,
 		"STATUS:CONFIRMED\r\n",

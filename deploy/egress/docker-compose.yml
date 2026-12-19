@@ -1,4 +1,4 @@
-name: pitchpulse-egress
+name: scoreboard-egress
 
 services:
   tinyproxy:

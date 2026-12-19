@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pitchpulse/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
 )
 
 func TestClientStreamParsesSSE(t *testing.T) {

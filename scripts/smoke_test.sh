@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PitchPulse end-to-end smoke test through Next.js (same-origin /api rewrite).
+# Scoreboard end-to-end smoke test through Next.js (same-origin /api rewrite).
 # Requires: docker compose, curl, jq. Run from repo root (script cd's there).
 set -euo pipefail
 

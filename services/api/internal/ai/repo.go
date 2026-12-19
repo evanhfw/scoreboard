@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/pitchpulse/api/internal/platform/db/aidb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/aidb"
 )
 
 // ErrNotFound means the requested match or team does not exist.

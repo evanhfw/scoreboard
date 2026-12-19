@@ -10,7 +10,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 
-	"github.com/pitchpulse/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
 )
 
 // ErrUnavailable means the LLM endpoint is not configured.

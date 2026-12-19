@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/pitchpulse/api/internal/platform/config"
-	"github.com/pitchpulse/api/internal/platform/db/matchesdb"
-	"github.com/pitchpulse/api/internal/platform/eventbus"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/matchesdb"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/eventbus"
 )
 
 type fakePublisher struct {

@@ -41,7 +41,7 @@ type Broadcast struct {
 	Flag      string `json:"flag"`
 }
 
-// LeagueOrder is the fixed polling order for the competitions PitchPulse tracks.
+// LeagueOrder is the fixed polling order for the competitions Scoreboard tracks.
 var LeagueOrder = []string{"idn.1", "eng.1", "uefa.champions", "esp.1", "ita.1"}
 
 // LoadBroadcasts reads the league -> broadcast label map.

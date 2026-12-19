@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/db/authdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/pitchpulse/api/internal/platform/config"
-	"github.com/pitchpulse/api/internal/platform/db/authdb"
 	"github.com/redis/go-redis/v9"
 )
 

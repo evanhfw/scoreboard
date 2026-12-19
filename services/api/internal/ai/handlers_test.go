@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/pitchpulse/api/internal/auth"
-	"github.com/pitchpulse/api/internal/platform/config"
+	"github.com/evanhfw/scoreboard/services/api/internal/auth"
+	"github.com/evanhfw/scoreboard/services/api/internal/platform/config"
 )
 
 func newTestRouter() chi.Router {
